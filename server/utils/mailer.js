@@ -17,14 +17,14 @@ function getSmtpTransporter() {
   return smtpTransporter;
 }
 
-async function deliver({ to, subject, html }) {
+async function deliver({ to, subject, html, replyTo }) {
   const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_EMAIL;
 
   if (process.env.BREVO_API_KEY) {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: SCHOOL_NAME, email: senderEmail }, to: [{ email: to }], subject, htmlContent: html }),
+      body: JSON.stringify({ sender: { name: SCHOOL_NAME, email: senderEmail }, to: [{ email: to }], subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}) }),
       signal: AbortSignal.timeout(15000)
     });
     if (!res.ok) {
@@ -34,7 +34,7 @@ async function deliver({ to, subject, html }) {
     return res.json();
   }
 
-  return getSmtpTransporter().sendMail({ from: `"${SCHOOL_NAME}" <${senderEmail}>`, to, subject, html });
+  return getSmtpTransporter().sendMail({ from: `"${SCHOOL_NAME}" <${senderEmail}>`, to, subject, html, ...(replyTo ? { replyTo } : {}) });
 }
 
 const SCHOOL_NAME = 'PGCC Institute';
@@ -100,4 +100,50 @@ async function sendBroadcastEmail(toEmail, subject, bodyHtml) {
   });
 }
 
-module.exports = { sendApplicationReceivedEmail, sendApprovalEmail, sendCredentialsEmail, sendTwoFactorCode, sendBroadcastEmail };
+// Visitor-typed text going into an HTML email must be escaped, or someone
+// could inject links/markup into the school's inbox.
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function schoolInbox() {
+  return process.env.ADMIN_NOTIFY_EMAIL || process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_EMAIL;
+}
+
+/* New Contact-page message → the school's inbox. Reply-To is the visitor,
+   so pressing "Reply" in Gmail answers them directly. */
+async function sendContactNotification(msg) {
+  return deliver({
+    to: schoolInbox(),
+    replyTo: msg.email,
+    subject: `New contact message: ${msg.subject} — ${msg.name}`.slice(0, 180),
+    html: `
+      <p><b>New message from the PGCC website contact form</b></p>
+      <p><b>Name:</b> ${esc(msg.name)}<br>
+         <b>Email:</b> ${esc(msg.email)}<br>
+         <b>Phone:</b> ${esc(msg.phone) || '—'}<br>
+         <b>Subject:</b> ${esc(msg.subject)}</p>
+      <p style="white-space:pre-wrap;border-left:3px solid #1f7a45;padding-left:12px;">${esc(msg.message)}</p>
+      <p style="color:#777;font-size:12px;">Reply to this email to answer them, or use Messages in the Admin Portal.</p>
+    `
+  });
+}
+
+/* Admin's reply from the dashboard → the visitor. */
+async function sendContactReply(msg, replyText) {
+  return deliver({
+    to: msg.email,
+    replyTo: schoolInbox(),
+    subject: `Re: ${msg.subject} — ${SCHOOL_NAME}`,
+    html: `
+      <p>Dear ${esc(msg.name)},</p>
+      <p style="white-space:pre-wrap;">${esc(replyText)}</p>
+      <p>— ${SCHOOL_NAME}</p>
+      <hr style="border:none;border-top:1px solid #ddd;margin:20px 0;">
+      <p style="color:#777;font-size:12px;">You wrote:</p>
+      <p style="color:#777;font-size:12px;white-space:pre-wrap;">${esc(msg.message)}</p>
+    `
+  });
+}
+
+module.exports = { sendApplicationReceivedEmail, sendApprovalEmail, sendCredentialsEmail, sendTwoFactorCode, sendBroadcastEmail, sendContactNotification, sendContactReply };

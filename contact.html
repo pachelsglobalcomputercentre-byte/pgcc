@@ -95,22 +95,28 @@
         <div class="card" style="padding:32px;">
           <h3 style="margin-bottom:6px;">Send a Message</h3>
           <p class="muted" style="margin-bottom:26px;">We typically respond within one business day.</p>
-          <form id="contactForm">
+          <form id="contactForm" novalidate>
             <div class="form-row">
-              <div class="form-field"><label>Full Name *</label><input type="text" class="form-control" required></div>
-              <div class="form-field"><label>Phone Number</label><input type="tel" class="form-control"></div>
+              <div class="form-field"><label for="cfName">Full Name *</label><input id="cfName" name="name" type="text" class="form-control" required maxlength="120" autocomplete="name"></div>
+              <div class="form-field"><label for="cfPhone">Phone Number</label><input id="cfPhone" name="phone" type="tel" class="form-control" maxlength="40" autocomplete="tel"></div>
             </div>
-            <div class="form-field"><label>Email Address *</label><input type="email" class="form-control" required></div>
-            <div class="form-field"><label>Subject</label>
-              <select class="form-control">
+            <div class="form-field"><label for="cfEmail">Email Address *</label><input id="cfEmail" name="email" type="email" class="form-control" required maxlength="200" autocomplete="email"></div>
+            <div class="form-field"><label for="cfSubject">Subject</label>
+              <select id="cfSubject" name="subject" class="form-control">
                 <option>General Inquiry</option>
                 <option>Course Information</option>
                 <option>Admission Question</option>
+                <option>Payment</option>
                 <option>Portal / Technical Support</option>
                 <option>Partnership</option>
               </select>
             </div>
-            <div class="form-field"><label>Message *</label><textarea class="form-control" required placeholder="How can we help?"></textarea></div>
+            <div class="form-field"><label for="cfMessage">Message *</label><textarea id="cfMessage" name="message" class="form-control" required maxlength="5000" placeholder="How can we help?"></textarea></div>
+            <!-- Spam trap: hidden from people, bots fill it in -->
+            <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+              <label>Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+            </div>
+            <p id="contactFormStatus" role="status" style="display:none;font-size:13.5px;margin:0 0 14px;padding:10px 14px;border-radius:var(--r-sm,8px);"></p>
             <button type="submit" class="btn btn-primary btn-block"><i class="bi bi-send"></i> Send Message</button>
           </form>
         </div>
@@ -123,6 +129,7 @@
 <button class="to-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
 <a href="ai-assistant.html" class="ai-fab"><span class="ring"><i class="bi bi-stars"></i></span> Ask AI Tutor</a>
 
+<script src="assets/js/site-config.js"></script>
 <script src="assets/js/data.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>

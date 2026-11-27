@@ -4,9 +4,10 @@ const rateLimit = require('express-rate-limit');
 const Application = require('../models/Application');
 const User = require('../models/User');
 const Course = require('../models/Course');
+const Payment = require('../models/Payment');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { generatePasskey } = require('../utils/passkey');
-const { sendApprovalEmail, sendApplicationReceivedEmail } = require('../utils/mailer');
+const { sendApprovalEmail, sendApplicationReceivedEmail, sendCredentialsEmail } = require('../utils/mailer');
 const upload = require('../middleware/upload');
 
 const router = express.Router();
@@ -159,6 +160,46 @@ router.post('/:id/approve', requireAuth, requireRole('admin'), async (req, res) 
   }
 
   res.json({ success: true, officialEmail, passkey: finalPasskey });
+});
+
+/* POST /api/applications/:id/record-payment — admin only.
+   For approved applicants who paid at the office (cash / transfer) instead
+   of online: marks them enrolled, logs the payment, emails their login. */
+router.post('/:id/record-payment', requireAuth, requireRole('admin'), async (req, res) => {
+  const amount = Number(req.body?.amount);
+  const method = req.body?.method === 'transfer' ? 'transfer' : 'cash';
+  const note = String(req.body?.note || '').trim().slice(0, 200);
+  if (!amount || amount <= 0) return res.status(400).json({ error: 'Enter the amount received.' });
+
+  const application = await Application.findById(req.params.id);
+  if (!application) return res.status(404).json({ error: 'Application not found.' });
+  if (application.status === 'enrolled') return res.status(409).json({ error: 'This applicant is already enrolled.' });
+  if (application.status !== 'approved') return res.status(400).json({ error: 'Approve the application before recording a payment.' });
+
+  application.status = 'enrolled';
+  application.paidAt = new Date();
+  await application.save();
+
+  await Payment.create({
+    studentName: application.fullName,
+    studentEmail: application.email,
+    course: application.course,
+    amount,
+    method: 'cash',
+    transactionRef: [method === 'transfer' ? 'Bank transfer' : 'Cash', note].filter(Boolean).join(' — '),
+    applicationId: application._id,
+    recordedByAdminName: req.user.name
+  });
+
+  let emailed = true;
+  try {
+    await sendCredentialsEmail(application);
+  } catch (err) {
+    emailed = false;
+    console.error('Credentials email failed to send:', err.message);
+  }
+
+  res.json({ success: true, emailed, officialEmail: application.officialEmail, passkey: application.passkey });
 });
 
 /* POST /api/applications/:id/reject — admin only */

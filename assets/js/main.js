@@ -159,16 +159,49 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  /* ---------- Contact form (demo submit) ---------- */
+  /* ---------- Contact form — saved on the server + emailed to the school ---------- */
   const contactForm = document.querySelector('#contactForm');
-  contactForm?.addEventListener('submit', (e) => {
+  contactForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = contactForm.querySelector('button[type="submit"]');
+    const status = contactForm.querySelector('#contactFormStatus');
+    const show = (text, ok) => {
+      status.textContent = text;
+      status.style.display = 'block';
+      status.style.background = ok ? '#e7f5ec' : '#fdecea';
+      status.style.color = ok ? '#1f7a45' : '#b3261e';
+    };
+
+    const data = Object.fromEntries(new FormData(contactForm).entries());
+    if (!data.name.trim()) return show('Please enter your full name.', false);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email.trim())) return show('Please enter a valid email address.', false);
+    if (data.message.trim().length < 5) return show('Please write a short message.', false);
+    if (typeof API_BASE_URL === 'undefined') return show('Sorry, the form is unavailable right now. Please call or email us instead.', false);
+
     const original = btn.innerHTML;
-    btn.innerHTML = '<i class="bi bi-check2"></i> Message sent';
     btn.disabled = true;
-    contactForm.reset();
-    setTimeout(() => { btn.innerHTML = original; btn.disabled = false; }, 3000);
+    btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Sending…';
+    status.style.display = 'none';
+    try {
+      const res = await fetch(`${API_BASE_URL}/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Your message could not be sent.');
+      contactForm.reset();
+      show('Thank you! Your message has been sent. We will reply to your email as soon as possible.', true);
+      btn.innerHTML = '<i class="bi bi-check2"></i> Message sent';
+      setTimeout(() => { btn.innerHTML = original; btn.disabled = false; }, 4000);
+    } catch (err) {
+      const msg = err instanceof TypeError
+        ? 'Could not reach the server. Please check your connection and try again — it can take up to a minute to wake up.'
+        : err.message;
+      show(msg, false);
+      btn.innerHTML = original;
+      btn.disabled = false;
+    }
   });
 
   /* ---------- Admission / newsletter demo forms ---------- */

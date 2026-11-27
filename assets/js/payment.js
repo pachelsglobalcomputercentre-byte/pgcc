@@ -13,9 +13,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   function showState(name) {
     states.forEach(s => document.getElementById(s).style.display = s === name ? 'block' : 'none');
   }
-  function showError(message) {
+  function showError(message, title) {
+    document.getElementById('errorTitle').textContent = title || 'Something went wrong';
     document.getElementById('errorMessage').textContent = message;
     showState('errorState');
+  }
+  function showDeclined(message, transactionId) {
+    showError(
+      `${message || 'Your payment was declined.'}${transactionId ? ` (Reference: ${transactionId})` : ''}`,
+      'Payment declined'
+    );
   }
 
   if (!applicationId) {
@@ -88,14 +95,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ transactionId: response.transaction_id, applicationId })
           });
-          const json = await res.json();
-          if (!res.ok) throw new Error(json.error || 'Payment verification failed.');
+          const json = await res.json().catch(() => ({}));
+          if (json.declined) {
+            // The server refused to confirm this payment (e.g. online payment
+            // isn't live yet, or the transaction didn't check out). Never show
+            // the success screen in that case.
+            showDeclined(json.error, response.transaction_id);
+            return;
+          }
+          if (!res.ok || !json.success) throw new Error(json.error || 'Payment verification failed.');
 
           document.getElementById('revealEmail').textContent = json.officialEmail;
           document.getElementById('revealPasskey').textContent = json.passkey;
           showState('successState');
         } catch (err) {
-          showError(`Payment succeeded but verification failed: ${err.message}. Please contact the school with your transaction ID (${response.transaction_id}).`);
+          showError(`We could not confirm your payment: ${err.message} Please contact the school with your transaction ID (${response.transaction_id}).`);
         }
       },
       onclose: () => {

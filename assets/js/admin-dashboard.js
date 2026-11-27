@@ -389,11 +389,13 @@ document.addEventListener('DOMContentLoaded', () => {
       <td>${statusPill(r.status)}</td>
       <td class="row-actions">
         ${r.status === 'pending' ? `<button class="btn btn-primary btn-sm" data-review="${r.id}"><i class="bi bi-eye"></i> Review</button>` : ''}
+        ${usingLive && r.status === 'approved' ? `<button class="btn btn-outline btn-sm" data-record-pay="${r.id}" title="Applicant paid at the office"><i class="bi bi-cash-coin"></i> Record Payment</button>` : ''}
         <button class="icon-btn" data-edit-app="${r.id}" title="Edit"><i class="bi bi-pencil"></i></button>
       </td></tr>`).join('') || `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-inbox"></i></div><h4>No applications yet</h4></div></td></tr>`;
 
     admBody.querySelectorAll('[data-review]').forEach(btn => btn.addEventListener('click', () => openReviewModal(btn.dataset.review, usingLive)));
     admBody.querySelectorAll('[data-edit-app]').forEach(btn => btn.addEventListener('click', () => openEditModal(btn.dataset.editApp, usingLive)));
+    admBody.querySelectorAll('[data-record-pay]').forEach(btn => btn.addEventListener('click', () => openRecordPaymentModal(btn.dataset.recordPay)));
   }
   function statusPill(status) {
     const map = { pending: 'pill-amber', approved: 'pill-sky', enrolled: 'pill-green', rejected: 'pill-coral' };
@@ -1793,6 +1795,189 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  /* =========================================================
+     RECORD OFFICE PAYMENT — approved applicant paid cash/transfer
+     ========================================================= */
+  function openRecordPaymentModal(id) {
+    const app = (liveApplications || []).find(x => x._id === id);
+    if (!app) return;
+    const body = document.querySelector('#recordPaymentBody');
+    body.innerHTML = `
+      <p class="muted" style="font-size:13.5px;margin-bottom:16px;">Use this when <b>${escHtml(app.fullName)}</b> paid at the office instead of online. They will be marked <b>enrolled</b> and their login details emailed to <b>${escHtml(app.email)}</b>.</p>
+      <div class="grid grid-2" style="gap:14px;margin-bottom:16px;">
+        ${detailRow('Course', app.course)}
+        ${detailRow('Course Fee', app.courseCost ? `₦${app.courseCost.toLocaleString()}` : '—')}
+      </div>
+      <form id="recordPaymentForm">
+        <div class="form-field"><label>Amount Received (₦) *</label><input class="form-control" type="number" min="1" step="1" name="amount" required value="${app.courseCost || ''}"></div>
+        <div class="form-field"><label>Paid By</label>
+          <select class="form-control" name="method"><option value="cash">Cash</option><option value="transfer">Bank Transfer</option></select>
+        </div>
+        <div class="form-field"><label>Note <span class="muted" style="font-weight:400;">(optional — e.g. receipt number)</span></label><input class="form-control" name="note" maxlength="200"></div>
+        <p class="form-error" id="recordPaymentError" style="display:none;color:var(--coral);font-size:13px;"></p>
+        <button type="submit" class="btn btn-primary btn-block"><i class="bi bi-check2-circle"></i> Confirm Payment & Enroll</button>
+      </form>`;
+    document.querySelector('#recordPaymentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.querySelector('#recordPaymentError');
+      errBox.style.display = 'none';
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      payload.amount = Number(payload.amount);
+      const btn = e.target.querySelector('button[type="submit"]');
+      const original = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
+      try {
+        const result = await PGCC_AUTH.apiFetch(`/applications/${id}/record-payment`, { method: 'POST', body: JSON.stringify(payload) });
+        PGCC_UI.toast(result.emailed ? `${app.fullName} enrolled — login details emailed` : `${app.fullName} enrolled — email failed, share login manually`, 'bi-check2-circle');
+        document.querySelector('#recordPaymentModal').classList.remove('open');
+        loadApplications(); loadPayments(); loadOverview();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = 'block';
+      }
+      btn.disabled = false; btn.innerHTML = original;
+    });
+    document.querySelector('#recordPaymentModal').classList.add('open');
+  }
+
+  /* =========================================================
+     CONTACT MESSAGES — inbox for the public Contact page
+     ========================================================= */
+  let liveMessages = [];
+  const msgBody = document.querySelector('#messagesBody');
+  const msgFilter = document.querySelector('#msgFilter');
+
+  function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function msgStatusPill(status) {
+    const map = { new: 'pill-amber', read: 'pill-outline', replied: 'pill-green' };
+    return `<span class="pill ${map[status] || 'pill-outline'}">${status}</span>`;
+  }
+  function updateMsgCount() {
+    const el = document.querySelector('#msgCount');
+    if (!el) return;
+    const unread = liveMessages.filter(m => m.status === 'new').length;
+    el.textContent = unread;
+    el.style.display = unread ? '' : 'none';
+  }
+
+  async function loadMessages() {
+    if (!msgBody) return;
+    try {
+      liveMessages = await PGCC_AUTH.apiFetch('/contact');
+      renderMessages();
+    } catch (err) {
+      msgBody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Could not load messages</h4><p class="muted">${escHtml(err.message)}</p></div></td></tr>`;
+    }
+    updateMsgCount();
+  }
+
+  function renderMessages() {
+    const filter = msgFilter ? msgFilter.value : 'all';
+    const rows = liveMessages.filter(m => filter === 'all' || m.status === filter);
+    msgBody.innerHTML = rows.map(m => `
+      <tr style="${m.status === 'new' ? 'font-weight:600;' : ''}">
+        <td><b>${escHtml(m.name)}</b><br><span class="muted" style="font-size:11.5px;font-weight:400;">${escHtml(m.email)}</span></td>
+        <td>${escHtml(m.subject)}</td>
+        <td style="max-width:280px;"><span class="muted" style="font-size:12.5px;font-weight:400;">${escHtml(m.message.length > 90 ? m.message.slice(0, 90) + '…' : m.message)}</span></td>
+        <td style="white-space:nowrap;">${new Date(m.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>
+        <td>${msgStatusPill(m.status)}</td>
+        <td class="row-actions">
+          <button class="btn btn-primary btn-sm" data-open-msg="${m._id}"><i class="bi bi-envelope-open"></i> Open</button>
+          <button class="icon-btn" data-delete-msg="${m._id}" title="Delete"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`).join('') || `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-inbox"></i></div><h4>${filter === 'all' ? 'No messages yet' : 'No ' + filter + ' messages'}</h4><p class="muted">Messages from the Contact page will appear here.</p></div></td></tr>`;
+
+    msgBody.querySelectorAll('[data-open-msg]').forEach(btn => btn.addEventListener('click', () => openMessage(btn.dataset.openMsg)));
+    msgBody.querySelectorAll('[data-delete-msg]').forEach(btn => btn.addEventListener('click', () => deleteMessage(btn.dataset.deleteMsg)));
+  }
+
+  async function setMessageStatus(id, status) {
+    const updated = await PGCC_AUTH.apiFetch(`/contact/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    const i = liveMessages.findIndex(m => m._id === id);
+    if (i >= 0) liveMessages[i] = updated;
+    renderMessages(); updateMsgCount();
+  }
+
+  async function openMessage(id) {
+    const m = liveMessages.find(x => x._id === id);
+    if (!m) return;
+    if (m.status === 'new') {
+      setMessageStatus(id, 'read').catch(err => console.warn('Could not mark as read:', err.message));
+    }
+    const body = document.querySelector('#messageViewBody');
+    const replies = (m.replies || []).map(r => `
+      <div style="background:var(--paper-2);border-radius:var(--r-md);padding:12px 14px;margin-bottom:10px;">
+        <div class="muted" style="font-size:11.5px;margin-bottom:6px;"><i class="bi bi-reply"></i> Replied by ${escHtml(r.sentByAdminName || 'Admin')} · ${new Date(r.sentAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</div>
+        <div style="white-space:pre-wrap;font-size:13.5px;">${escHtml(r.body)}</div>
+      </div>`).join('');
+    body.innerHTML = `
+      <div class="grid grid-2" style="gap:14px;margin-bottom:16px;">
+        ${detailRow('Name', escHtml(m.name))}
+        ${detailRow('Subject', escHtml(m.subject))}
+        ${detailRow('Email', `<a href="mailto:${escHtml(m.email)}">${escHtml(m.email)}</a>`)}
+        ${detailRow('Phone', m.phone ? `<a href="tel:${escHtml(m.phone)}">${escHtml(m.phone)}</a>` : '—')}
+      </div>
+      <p class="eyebrow">MESSAGE · ${new Date(m.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
+      <div style="white-space:pre-wrap;border-left:3px solid var(--green-700);padding:4px 0 4px 14px;margin-bottom:20px;font-size:14px;line-height:1.7;">${escHtml(m.message)}</div>
+      ${replies ? `<p class="eyebrow">YOUR REPLIES</p>${replies}` : ''}
+      <form id="msgReplyForm" style="margin-top:12px;">
+        <div class="form-field"><label>Reply by email to ${escHtml(m.email)}</label>
+          <textarea class="form-control" name="body" rows="5" required placeholder="Type your reply…"></textarea>
+        </div>
+        <p id="msgReplyError" style="display:none;color:var(--coral);font-size:13px;"></p>
+        <div class="flex gap-8" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" style="flex:1;"><i class="bi bi-send"></i> Send Reply</button>
+          <button type="button" class="btn btn-outline" id="msgMarkUnreadBtn"><i class="bi bi-envelope"></i> Mark as unread</button>
+        </div>
+      </form>`;
+
+    document.querySelector('#msgMarkUnreadBtn').addEventListener('click', async () => {
+      try {
+        await setMessageStatus(id, 'new');
+        document.querySelector('#messageViewModal').classList.remove('open');
+      } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+    });
+    document.querySelector('#msgReplyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = e.target.body.value.trim();
+      const errBox = document.querySelector('#msgReplyError');
+      errBox.style.display = 'none';
+      if (!text) return;
+      const btn = e.target.querySelector('button[type="submit"]');
+      const original = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Sending…';
+      try {
+        const updated = await PGCC_AUTH.apiFetch(`/contact/${id}/reply`, { method: 'POST', body: JSON.stringify({ body: text }) });
+        const i = liveMessages.findIndex(x => x._id === id);
+        if (i >= 0) liveMessages[i] = updated;
+        renderMessages(); updateMsgCount();
+        PGCC_UI.toast(`Reply sent to ${m.email}`, 'bi-send-check');
+        document.querySelector('#messageViewModal').classList.remove('open');
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = 'block';
+      }
+      btn.disabled = false; btn.innerHTML = original;
+    });
+    document.querySelector('#messageViewModal').classList.add('open');
+  }
+
+  async function deleteMessage(id) {
+    const m = liveMessages.find(x => x._id === id);
+    if (!m || !confirm(`Delete the message from ${m.name}? This cannot be undone.`)) return;
+    try {
+      await PGCC_AUTH.apiFetch(`/contact/${id}`, { method: 'DELETE' });
+      liveMessages = liveMessages.filter(x => x._id !== id);
+      renderMessages(); updateMsgCount();
+      PGCC_UI.toast('Message deleted', 'bi-trash');
+    } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+  }
+
+  msgFilter?.addEventListener('change', renderMessages);
+  document.querySelector('#msgRefreshBtn')?.addEventListener('click', loadMessages);
+
   /* ---------------- boot ---------------- */
   loadOverview();
   loadStudents();
@@ -1806,5 +1991,6 @@ document.addEventListener('DOMContentLoaded', () => {
   loadAssignments();
   loadBroadcastForm();
   loadBroadcastHistory();
+  loadMessages();
   PGCC_UI.animateVinesOnLoad();
 });

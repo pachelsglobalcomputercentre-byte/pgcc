@@ -50,6 +50,7 @@
 
       <div class="side-group-label">Communications</div>
       <a href="#broadcast" class="side-link" data-section="broadcast"><i class="bi bi-megaphone"></i><span>Broadcast Hub</span></a>
+      <a href="#messages" class="side-link" data-section="messages"><i class="bi bi-envelope"></i><span>Contact Messages</span><span class="count" id="msgCount" style="display:none;"></span></a>
 
       <div class="side-group-label">Operations</div>
       <a href="#manage-payments" class="side-link" data-section="manage-payments"><i class="bi bi-cash-stack"></i><span>Manage Payments</span></a>
@@ -236,6 +237,30 @@
             <table class="data-table">
               <thead><tr><th>Student</th><th>Course</th><th>Amount</th><th>Status</th><th>Date</th><th></th></tr></thead>
               <tbody id="adminPaymentsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CONTACT MESSAGES ============ -->
+      <section class="dash-section" id="messages">
+        <div class="dash-head">
+          <div><h1>Contact Messages</h1><p class="muted">Messages sent from the website's Contact page. Reply by email straight from here.</p></div>
+          <div class="flex gap-8" style="flex-wrap:wrap;">
+            <select class="form-control" id="msgFilter" style="width:auto;">
+              <option value="all">All messages</option>
+              <option value="new">New</option>
+              <option value="read">Read</option>
+              <option value="replied">Replied</option>
+            </select>
+            <button class="btn btn-outline btn-sm" id="msgRefreshBtn"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>From</th><th>Subject</th><th>Message</th><th>Received</th><th>Status</th><th></th></tr></thead>
+              <tbody id="messagesBody"></tbody>
             </table>
           </div>
         </div>
@@ -689,6 +714,20 @@ Correct Answer: A</pre>
   <div class="d-modal" style="max-width:600px;">
     <div class="d-modal-head"><h3>Edit Applicant Details</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
     <div id="editApplicationBody"></div>
+  </div>
+</div>
+
+<div class="d-modal-overlay" id="messageViewModal">
+  <div class="d-modal" style="max-width:620px;">
+    <div class="d-modal-head"><h3>Contact Message</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <div id="messageViewBody"></div>
+  </div>
+</div>
+
+<div class="d-modal-overlay" id="recordPaymentModal">
+  <div class="d-modal" style="max-width:480px;">
+    <div class="d-modal-head"><h3>Record Office Payment</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <div id="recordPaymentBody"></div>
   </div>
 </div>
 

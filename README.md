@@ -39,6 +39,7 @@ server/                      ← Node.js + Express + MongoDB backend
 admissions, login/2FA, payments, courses & lessons (with drip-scheduled
 modules and per-module quizzes), exams (module-gated, one attempt),
 assignments (post, submit, grade), attendance, notifications/broadcast,
+Contact-page messages (saved, emailed to the school, answered from Admin → Contact Messages),
 Online vs. Physical training separation, and admin analytics.
 
 **Still mocked (reads from `assets/js/data.js`):** a few lower-priority
@@ -56,6 +57,6 @@ not a redesign.
 ## Next up
 - Set `CLOUDINARY_URL` on Render so uploaded files survive restarts (see `server/README.md`)
 - Deploy: backend → Render, front-end → GitHub Pages (see `server/README.md` §5), then update `API_BASE_URL` + `FLUTTERWAVE_PUBLIC_KEY` in `assets/js/site-config.js`
-- Switch Flutterwave from test keys to live keys
+- Switch Flutterwave from test keys to live keys. Until then the payment page **declines** online payments (no fake success); admins enrol office payers with **Record Payment** on approved applications
 - Run `node reset-test-data.js` once, right before real students start signing up, to clear test data
 - Move the remaining mocked sections (messages, AI tutor, certificates) into MongoDB

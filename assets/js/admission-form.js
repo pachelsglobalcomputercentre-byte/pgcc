@@ -198,10 +198,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.warn('Could not save to the backend:', err.message);
     }
 
-    // If the server explicitly rejected the application (e.g. mode/course mismatch),
-    // tell the applicant instead of showing a false success screen.
-    if (serverError) {
-      errorBox.textContent = serverError;
+    // If the server rejected the application (e.g. mode/course mismatch) or
+    // couldn't be reached at all, nothing was saved — tell the applicant
+    // instead of showing a false success screen.
+    if (!savedToServer) {
+      errorBox.textContent = serverError || 'We could not reach the school server, so your application was NOT submitted. Please check your connection and try again in a minute.';
       errorBox.style.display = 'block';
       btn.disabled = false;
       btn.innerHTML = originalBtn;
