@@ -37,7 +37,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('attachment'),
 
   const assignment = await Assignment.create({
     title, course, instructions: instructions || '', dueDate: dueDate || null, maxScore: Number(maxScore) || 100,
-    attachmentUrl: req.file ? `/uploads/${req.file.filename}` : '',
+    attachmentUrl: req.file ? req.file.url : '',
     attachmentName: req.file ? req.file.originalname : ''
   });
   res.status(201).json(assignment);
@@ -51,7 +51,7 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('attachment'
   if (instructions !== undefined) update.instructions = instructions;
   if (dueDate !== undefined) update.dueDate = dueDate || null;
   if (maxScore !== undefined) update.maxScore = Number(maxScore) || 100;
-  if (req.file) { update.attachmentUrl = `/uploads/${req.file.filename}`; update.attachmentName = req.file.originalname; }
+  if (req.file) { update.attachmentUrl = req.file.url; update.attachmentName = req.file.originalname; }
 
   const assignment = await Assignment.findByIdAndUpdate(req.params.id, update, { new: true });
   if (!assignment) return res.status(404).json({ error: 'Assignment not found.' });

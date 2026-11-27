@@ -52,7 +52,7 @@ router.post('/', applyLimiter, upload.single('passportPhoto'), async (req, res) 
       state: b.state, lga: b.lga, address: b.address, phone: b.phone, email: b.email,
       nin: b.nin, deliveryMode: requestedMode,
       passportPhotoName: req.file ? req.file.originalname : (b.passportPhotoName || ''),
-      passportPhotoUrl: req.file ? `/uploads/${req.file.filename}` : '',
+      passportPhotoUrl: req.file ? req.file.url : '',
       course: b.course, qualification: b.qualification, goal: b.goal, courseCost
     });
 

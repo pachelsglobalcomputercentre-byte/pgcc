@@ -34,7 +34,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('image'), asyn
   const course = await Course.create({
     title: b.title, category: b.category, level: b.level, duration: b.duration,
     price: b.price, description: b.description, deliveryMode: b.deliveryMode === 'physical' ? 'physical' : 'online',
-    image: req.file ? `/uploads/${req.file.filename}` : (b.image || ''),
+    image: req.file ? req.file.url : (b.image || ''),
     status: 'draft'
   });
   res.status(201).json(course);
@@ -49,7 +49,7 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('image'), as
   if (b.deliveryMode) update.deliveryMode = b.deliveryMode === 'physical' ? 'physical' : 'online';
   if (b.moduleWeight !== undefined) update.moduleWeight = Number(b.moduleWeight);
   if (b.examWeight !== undefined) update.examWeight = Number(b.examWeight);
-  if (req.file) update.image = `/uploads/${req.file.filename}`;
+  if (req.file) update.image = req.file.url;
   else if (b.image) update.image = b.image;
 
   const course = await Course.findByIdAndUpdate(req.params.id, update, { new: true });
@@ -161,7 +161,7 @@ router.post('/:id/modules/:moduleId/lessons', requireAuth, requireRole('admin'),
     contentType: b.contentType || 'text',
     richTextHtml: b.richTextHtml || '',
     videoUrl: b.videoUrl || '',
-    fileUrl: req.file ? `/uploads/${req.file.filename}` : '',
+    fileUrl: req.file ? req.file.url : '',
     fileName: req.file ? req.file.originalname : ''
   });
   course.status = 'draft';
@@ -182,7 +182,7 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole(
   if (b.contentType) lesson.contentType = b.contentType;
   if (b.richTextHtml !== undefined) lesson.richTextHtml = b.richTextHtml;
   if (b.videoUrl !== undefined) lesson.videoUrl = b.videoUrl;
-  if (req.file) { lesson.fileUrl = `/uploads/${req.file.filename}`; lesson.fileName = req.file.originalname; }
+  if (req.file) { lesson.fileUrl = req.file.url; lesson.fileName = req.file.originalname; }
 
   course.status = 'draft';
   await course.save();

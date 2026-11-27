@@ -111,7 +111,7 @@ router.get('/profile', requireAuth, requireRole('admin'), async (req, res) => {
 router.put('/profile', requireAuth, requireRole('admin'), upload.single('image'), async (req, res) => {
   const update = {};
   if (req.body.name) update.name = req.body.name;
-  if (req.file) update.profileImage = `/uploads/${req.file.filename}`;
+  if (req.file) update.profileImage = req.file.url;
 
   const admin = await User.findByIdAndUpdate(req.user.uid, update, { new: true }).select('-passwordHash');
   if (!admin) return res.status(404).json({ error: 'Account not found.' });
@@ -137,7 +137,7 @@ router.put('/settings', requireAuth, requireRole('admin'), upload.single('logo')
     autoLogoutMinutes: b.autoLogoutMinutes ? Number(b.autoLogoutMinutes) : undefined,
     updatedAt: new Date()
   };
-  if (req.file) update.logoUrl = `/uploads/${req.file.filename}`;
+  if (req.file) update.logoUrl = req.file.url;
   Object.keys(update).forEach(k => update[k] === undefined && delete update[k]);
 
   let settings = await Settings.findOne();
@@ -170,7 +170,7 @@ router.post('/students/manual', requireAuth, requireRole('admin'), upload.single
     qualification: b.qualification, goal: b.goal, course: b.course,
     deliveryMode: b.deliveryMode === 'physical' ? 'physical' : 'online',
     passportPhotoName: req.file ? req.file.originalname : '',
-    passportPhotoUrl: req.file ? `/uploads/${req.file.filename}` : '',
+    passportPhotoUrl: req.file ? req.file.url : '',
     status: 'enrolled', source: 'manual', enrollmentType: isOld ? 'old' : 'new',
     currentStage: isOld ? (b.currentStage || '') : '',
     courseCost,

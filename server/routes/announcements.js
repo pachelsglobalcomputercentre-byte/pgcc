@@ -23,7 +23,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.fields([{ name: 'imag
   const attachments = [];
   if (req.files?.attachment?.[0]) {
     const f = req.files.attachment[0];
-    attachments.push({ name: f.originalname, url: `/uploads/${f.filename}` });
+    attachments.push({ name: f.originalname, url: f.url });
   }
 
   const announcement = await Announcement.create({
@@ -31,7 +31,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.fields([{ name: 'imag
     excerpt: b.excerpt || '',
     bodyHtml: b.bodyHtml || '',
     category: b.category || 'Notice',
-    image: req.files?.image?.[0] ? `/uploads/${req.files.image[0].filename}` : '',
+    image: req.files?.image?.[0] ? req.files.image[0].url : '',
     attachments
   });
   res.status(201).json(announcement);
@@ -46,10 +46,10 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.fields([{ name: 'im
   if (b.excerpt !== undefined) announcement.excerpt = b.excerpt;
   if (b.bodyHtml !== undefined) announcement.bodyHtml = b.bodyHtml;
   if (b.category) announcement.category = b.category;
-  if (req.files?.image?.[0]) announcement.image = `/uploads/${req.files.image[0].filename}`;
+  if (req.files?.image?.[0]) announcement.image = req.files.image[0].url;
   if (req.files?.attachment?.[0]) {
     const f = req.files.attachment[0];
-    announcement.attachments.push({ name: f.originalname, url: `/uploads/${f.filename}` });
+    announcement.attachments.push({ name: f.originalname, url: f.url });
   }
 
   await announcement.save();

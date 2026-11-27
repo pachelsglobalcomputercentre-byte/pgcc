@@ -137,7 +137,7 @@ router.get('/me', requireAuth, requireRole('student'), async (req, res) => {
    so this restriction actually holds even if someone calls the API directly. */
 router.put('/profile-photo', requireAuth, requireRole('student'), upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No image uploaded.' });
-  const user = await User.findByIdAndUpdate(req.user.uid, { profileImage: `/uploads/${req.file.filename}` }, { new: true }).select('-passwordHash');
+  const user = await User.findByIdAndUpdate(req.user.uid, { profileImage: req.file.url }, { new: true }).select('-passwordHash');
   res.json(user);
 });
 
@@ -336,7 +336,7 @@ router.post('/assignments/:id/submit', requireAuth, requireRole('student'), uplo
     status: 'submitted', score: null, feedback: '', gradedAt: null,
     textAnswer: textAnswer || ''
   };
-  if (req.file) { update.fileUrl = `/uploads/${req.file.filename}`; update.fileName = req.file.originalname; }
+  if (req.file) { update.fileUrl = req.file.url; update.fileName = req.file.originalname; }
 
   // upsert — resubmitting replaces the previous attempt rather than
   // creating a second row (the schema also enforces this with a unique index)

@@ -54,6 +54,7 @@ not a redesign.
 - Login/2FA and the public application form are rate-limited against brute-force and spam; `helmet` adds standard security headers to every API response
 
 ## Next up
+- Set `CLOUDINARY_URL` on Render so uploaded files survive restarts (see `server/README.md`)
 - Deploy: backend → Render, front-end → GitHub Pages (see `server/README.md` §5), then update `API_BASE_URL` + `FLUTTERWAVE_PUBLIC_KEY` in `assets/js/site-config.js`
 - Switch Flutterwave from test keys to live keys
 - Run `node reset-test-data.js` once, right before real students start signing up, to clear test data
