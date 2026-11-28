@@ -17,14 +17,15 @@ function getSmtpTransporter() {
   return smtpTransporter;
 }
 
-async function deliver({ to, subject, html, replyTo }) {
+async function deliver({ to, subject, html, replyTo, attachments }) {
+  // attachments: [{ name, url }] — files are fetched by the email service from their (Cloudinary) URL
   const senderEmail = process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_EMAIL;
 
   if (process.env.BREVO_API_KEY) {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: SCHOOL_NAME, email: senderEmail }, to: [{ email: to }], subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}) }),
+      body: JSON.stringify({ sender: { name: SCHOOL_NAME, email: senderEmail }, to: [{ email: to }], subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}), ...(attachments?.length ? { attachment: attachments.map(a => ({ url: a.url, name: a.name })) } : {}) }),
       signal: AbortSignal.timeout(15000)
     });
     if (!res.ok) {
@@ -34,7 +35,7 @@ async function deliver({ to, subject, html, replyTo }) {
     return res.json();
   }
 
-  return getSmtpTransporter().sendMail({ from: `"${SCHOOL_NAME}" <${senderEmail}>`, to, subject, html, ...(replyTo ? { replyTo } : {}) });
+  return getSmtpTransporter().sendMail({ from: `"${SCHOOL_NAME}" <${senderEmail}>`, to, subject, html, ...(replyTo ? { replyTo } : {}), ...(attachments?.length ? { attachments: attachments.map(a => ({ filename: a.name, path: a.url })) } : {}) });
 }
 
 const SCHOOL_NAME = 'PGCC Institute';
@@ -106,8 +107,76 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+const SCHOOL_INBOX_DEFAULT = 'pachelsglobalcomputercentre@gmail.com';
 function schoolInbox() {
-  return process.env.ADMIN_NOTIFY_EMAIL || process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_EMAIL;
+  return process.env.ADMIN_NOTIFY_EMAIL || SCHOOL_INBOX_DEFAULT;
+}
+
+// Uploaded file paths are full https URLs on Cloudinary; locally they're
+// "/uploads/..." on this server, which an email can't link to usefully.
+function absoluteFileUrl(u) {
+  if (!u) return '';
+  if (/^https?:\/\//.test(u)) return u;
+  return (process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`) + u;
+}
+
+function extOf(name, url) {
+  const m = String(name || url || '').match(/\.([a-z0-9]{2,5})(?:$|\?)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+/* New Careers application → the school's inbox, with the passport, CV and
+   letter attached (and linked, in case an attachment can't be fetched). */
+async function sendJobApplicationNotification(a) {
+  const isIt = a.applicantType === 'it';
+  const safe = (n) => String(n || '').replace(/[^a-zA-Z0-9 ._-]/g, '').trim().replace(/\s+/g, '_') || 'Applicant';
+  const who = safe(a.fullName);
+  const files = [
+    { label: 'Passport photograph', url: absoluteFileUrl(a.passportUrl), name: `${who}_passport.${extOf('', a.passportUrl) || 'jpg'}` },
+    { label: 'CV', url: absoluteFileUrl(a.cvUrl), name: `${who}_CV.${extOf(a.cvName, a.cvUrl) || 'pdf'}` },
+    ...(a.letterUrl ? [{ label: 'Application letter', url: absoluteFileUrl(a.letterUrl), name: `${who}_application_letter.${extOf(a.letterName, a.letterUrl) || 'pdf'}` }] : [])
+  ];
+  const row = (k, v) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top;">${k}</td><td style="padding:4px 0;"><b>${esc(v) || '—'}</b></td></tr>`;
+  const html = `
+    <p><b>New ${isIt ? 'IT / SIWES placement' : 'job'} application from the PGCC website</b></p>
+    <p style="font-size:16px;margin:0 0 12px;">Position: <b>${esc(a.positionTitle)}</b></p>
+    ${/^https?:/.test(files[0].url) ? `<p><img src="${esc(files[0].url)}" alt="Passport" style="width:120px;height:140px;object-fit:cover;border-radius:6px;border:1px solid #ddd;"></p>` : ''}
+    <table style="border-collapse:collapse;font-size:14px;">
+      ${row('Full name', a.fullName)}${row('Email', a.email)}${row('Phone', a.phone)}
+      ${row('Gender', a.gender)}${row('Date of birth', a.dob)}${row('State of origin', a.stateOfOrigin)}${row('Address', a.address)}
+      ${isIt
+        ? row('Institution', a.institution) + row('Course of study', a.courseOfStudy) + row('Level', a.level) + row('IT duration', a.itDuration) + row('Preferred start', a.startDate)
+        : row('Highest qualification', a.qualification) + row('Years of experience', a.yearsExperience)}
+    </table>
+    <p style="margin-top:16px;"><b>Documents</b> (also attached to this email):</p>
+    <ul>${files.map(f => `<li><a href="${esc(f.url)}">${esc(f.label)}</a></li>`).join('')}</ul>
+    ${a.letterText ? `<p><b>Application letter</b> (typed):</p><div style="white-space:pre-wrap;border-left:3px solid #1f7a45;padding-left:12px;">${esc(a.letterText)}</div>` : ''}
+    <p style="color:#777;font-size:12px;">Reply to this email to contact the applicant. Manage all applications in the Admin Portal → Careers.</p>`;
+  const subject = `New ${isIt ? 'IT placement' : 'job'} application: ${a.positionTitle} — ${a.fullName}`.slice(0, 180);
+  const attachable = files.filter(f => /^https:\/\//.test(f.url));
+  try {
+    return await deliver({ to: schoolInbox(), replyTo: a.email, subject, html, attachments: attachable });
+  } catch (err) {
+    if (!attachable.length) throw err;
+    // If the email service couldn't fetch an attachment, still deliver the
+    // email — the links above point to the same files.
+    console.warn('Sending with attachments failed, retrying with links only:', err.message);
+    return deliver({ to: schoolInbox(), replyTo: a.email, subject, html });
+  }
+}
+
+/* Short confirmation to the applicant. */
+async function sendJobApplicationReceived(a) {
+  return deliver({
+    to: a.email,
+    replyTo: schoolInbox(),
+    subject: `We received your application — ${SCHOOL_NAME}`,
+    html: `
+      <p>Dear ${esc(a.fullName)},</p>
+      <p>Thank you for applying for <b>${esc(a.positionTitle)}</b> at ${SCHOOL_NAME}. Your application and documents have been received.</p>
+      <p>Our team will review it and contact you by email or phone if you are shortlisted.</p>
+      <p>— ${SCHOOL_NAME}</p>`
+  });
 }
 
 /* New Contact-page message → the school's inbox. Reply-To is the visitor,
@@ -146,4 +215,4 @@ async function sendContactReply(msg, replyText) {
   });
 }
 
-module.exports = { sendApplicationReceivedEmail, sendApprovalEmail, sendCredentialsEmail, sendTwoFactorCode, sendBroadcastEmail, sendContactNotification, sendContactReply };
+module.exports = { sendApplicationReceivedEmail, sendApprovalEmail, sendCredentialsEmail, sendTwoFactorCode, sendBroadcastEmail, sendContactNotification, sendContactReply, sendJobApplicationNotification, sendJobApplicationReceived };

@@ -1978,6 +1978,248 @@ document.addEventListener('DOMContentLoaded', () => {
   msgFilter?.addEventListener('change', renderMessages);
   document.querySelector('#msgRefreshBtn')?.addEventListener('click', loadMessages);
 
+  /* =========================================================
+     CAREERS & IT PLACEMENT — positions + applicants
+     ========================================================= */
+  let livePositions = [];
+  let liveJobApps = [];
+  const JA_STATUSES = ['new', 'reviewed', 'shortlisted', 'hired', 'rejected'];
+  const jaStatusPill = st => {
+    const map = { new: 'pill-amber', reviewed: 'pill-outline', shortlisted: 'pill-sky', hired: 'pill-green', rejected: 'pill-coral' };
+    return `<span class="pill ${map[st] || 'pill-outline'}">${st}</span>`;
+  };
+  const typePill = t => t === 'it'
+    ? '<span class="pill pill-sky" style="font-size:11px;"><i class="bi bi-mortarboard"></i> IT / SIWES</span>'
+    : '<span class="pill pill-green" style="font-size:11px;"><i class="bi bi-briefcase"></i> Job</span>';
+  const fmtDay = d => d ? new Date(d).toLocaleDateString([], { dateStyle: 'medium' }) : '—';
+
+  document.querySelectorAll('[data-careers-tab]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-careers-tab]').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('[data-careers-pane]').forEach(p => { p.style.display = p.dataset.careersPane === btn.dataset.careersTab ? '' : 'none'; });
+  }));
+
+  async function loadCareers() {
+    try {
+      [livePositions, liveJobApps] = await Promise.all([
+        PGCC_AUTH.apiFetch('/careers/positions/all'),
+        PGCC_AUTH.apiFetch('/careers/applications')
+      ]);
+      renderPositionsAdmin();
+      renderJobApps();
+    } catch (err) {
+      const msg = `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Could not load careers data</h4><p class="muted">${escHtml(err.message)}</p></div></td></tr>`;
+      document.querySelector('#positionsBody').innerHTML = msg;
+      document.querySelector('#jobAppsBody').innerHTML = msg;
+    }
+    const el = document.querySelector('#careersCount');
+    const fresh = liveJobApps.filter(a => a.status === 'new').length;
+    if (el) { el.textContent = fresh; el.style.display = fresh ? '' : 'none'; }
+  }
+
+  /* ---------- Positions ---------- */
+  function renderPositionsAdmin() {
+    const body = document.querySelector('#positionsBody');
+    const sel = document.querySelector('#jaPositionFilter');
+    const current = sel.value;
+    sel.innerHTML = '<option value="">All positions</option>' + livePositions.map(p => `<option value="${p._id}">${escHtml(p.title)}</option>`).join('');
+    sel.value = livePositions.some(p => p._id === current) ? current : '';
+
+    body.innerHTML = livePositions.map(p => {
+      const statusHtml = p.status === 'closed'
+        ? '<span class="pill pill-outline">closed</span>'
+        : p.accepting ? '<span class="pill pill-green">open</span>' : '<span class="pill pill-amber" title="Deadline has passed — hidden from the home page">deadline passed</span>';
+      return `<tr>
+        <td><b>${escHtml(p.title)}</b>${p.department || p.employmentType ? `<br><span class="muted" style="font-size:11.5px;">${escHtml([p.department, p.employmentType].filter(Boolean).join(' · '))}</span>` : ''}</td>
+        <td>${typePill(p.type)}</td>
+        <td>${fmtDay(p.deadline)}</td>
+        <td><a href="#" data-view-applicants="${p._id}" style="font-weight:700;color:var(--green-700);">${p.applicants}</a>${p.newApplicants ? ` <span class="pill pill-amber" style="font-size:10.5px;">${p.newApplicants} new</span>` : ''}</td>
+        <td>${statusHtml}</td>
+        <td class="row-actions">
+          <button class="btn btn-outline btn-sm" data-toggle-position="${p._id}">${p.status === 'open' ? '<i class="bi bi-pause-circle"></i> Close' : '<i class="bi bi-play-circle"></i> Reopen'}</button>
+          <button class="icon-btn" data-edit-position="${p._id}" title="Edit"><i class="bi bi-pencil"></i></button>
+          <button class="icon-btn" data-delete-position="${p._id}" title="Delete"><i class="bi bi-trash"></i></button>
+        </td></tr>`;
+    }).join('') || `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-briefcase"></i></div><h4>No positions yet</h4><p class="muted">Click <b>Add Position</b> to post a job or IT placement on the home page.</p></div></td></tr>`;
+
+    body.querySelectorAll('[data-edit-position]').forEach(b => b.addEventListener('click', () => openPositionModal(b.dataset.editPosition)));
+    body.querySelectorAll('[data-toggle-position]').forEach(b => b.addEventListener('click', () => togglePosition(b.dataset.togglePosition)));
+    body.querySelectorAll('[data-delete-position]').forEach(b => b.addEventListener('click', () => deletePosition(b.dataset.deletePosition)));
+    body.querySelectorAll('[data-view-applicants]').forEach(a => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      sel.value = a.dataset.viewApplicants;
+      document.querySelector('[data-careers-tab="applicants"]').click();
+      renderJobApps();
+    }));
+  }
+
+  let editingPositionId = null;
+  function openPositionModal(id) {
+    editingPositionId = id || null;
+    const f = document.querySelector('#positionForm');
+    f.reset();
+    document.querySelector('#positionFormError').style.display = 'none';
+    document.querySelector('#positionEditTitle').textContent = id ? 'Edit Position' : 'Add Position';
+    if (id) {
+      const p = livePositions.find(x => x._id === id);
+      ['title', 'type', 'status', 'department', 'location', 'employmentType', 'description', 'requirements'].forEach(k => { f[k].value = p[k] || ''; });
+      f.deadline.value = p.deadline ? new Date(p.deadline).toISOString().slice(0, 10) : '';
+    } else {
+      f.location.value = 'Benin City';
+    }
+    document.querySelector('#positionEditModal').classList.add('open');
+  }
+  document.querySelector('#addPositionBtn')?.addEventListener('click', () => openPositionModal(null));
+
+  document.querySelector('#positionForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.querySelector('#positionFormError');
+    errBox.style.display = 'none';
+    const payload = Object.fromEntries(new FormData(e.target).entries());
+    const btn = e.target.querySelector('button[type="submit"]');
+    const original = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
+    try {
+      await PGCC_AUTH.apiFetch(editingPositionId ? `/careers/positions/${editingPositionId}` : '/careers/positions', {
+        method: editingPositionId ? 'PUT' : 'POST', body: JSON.stringify(payload)
+      });
+      PGCC_UI.toast(editingPositionId ? 'Position updated' : `"${payload.title}" posted${payload.status === 'open' ? ' on the home page' : ''}`, 'bi-briefcase');
+      document.querySelector('#positionEditModal').classList.remove('open');
+      document.querySelector('[data-careers-tab="positions"]').click();
+      loadCareers();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = 'block';
+    }
+    btn.disabled = false; btn.innerHTML = original;
+  });
+
+  async function togglePosition(id) {
+    const p = livePositions.find(x => x._id === id);
+    try {
+      await PGCC_AUTH.apiFetch(`/careers/positions/${id}`, { method: 'PUT', body: JSON.stringify({ status: p.status === 'open' ? 'closed' : 'open' }) });
+      PGCC_UI.toast(p.status === 'open' ? `"${p.title}" closed — hidden from the home page` : `"${p.title}" reopened`, 'bi-briefcase');
+      loadCareers();
+    } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+  }
+
+  async function deletePosition(id) {
+    const p = livePositions.find(x => x._id === id);
+    if (p.applicants) {
+      alert(`"${p.title}" has ${p.applicants} applicant(s), so it can't be deleted. Close it instead to hide it from the home page.`);
+      return;
+    }
+    if (!confirm(`Delete the position "${p.title}"? This cannot be undone.`)) return;
+    try {
+      await PGCC_AUTH.apiFetch(`/careers/positions/${id}`, { method: 'DELETE' });
+      PGCC_UI.toast('Position deleted', 'bi-trash');
+      loadCareers();
+    } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+  }
+
+  /* ---------- Applicants ---------- */
+  function renderJobApps() {
+    const body = document.querySelector('#jobAppsBody');
+    const pos = document.querySelector('#jaPositionFilter').value;
+    const type = document.querySelector('#jaTypeFilter').value;
+    const st = document.querySelector('#jaStatusFilter').value;
+    const rows = liveJobApps.filter(a => (!pos || a.positionId === pos) && (!type || a.applicantType === type) && (!st || a.status === st));
+    body.innerHTML = rows.map(a => `
+      <tr style="${a.status === 'new' ? 'font-weight:600;' : ''}">
+        <td><div class="flex items-center gap-8">
+          <img src="${escHtml(resolveUploadUrl(a.passportUrl))}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';" alt="" style="width:36px;height:36px;border-radius:10px;object-fit:cover;flex-shrink:0;">
+          <div><b>${escHtml(a.fullName)}</b><br><span class="muted" style="font-size:11.5px;font-weight:400;">${escHtml(a.email)}</span></div>
+        </div></td>
+        <td>${escHtml(a.positionTitle)}</td>
+        <td>${typePill(a.applicantType)}</td>
+        <td style="white-space:nowrap;">${fmtDay(a.createdAt)}</td>
+        <td>${jaStatusPill(a.status)}</td>
+        <td class="row-actions"><button class="btn btn-primary btn-sm" data-open-ja="${a._id}"><i class="bi bi-eye"></i> View</button></td>
+      </tr>`).join('') || `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-inbox"></i></div><h4>No applications ${pos || type || st ? 'match these filters' : 'yet'}</h4><p class="muted">Applications from the home page Careers section appear here.</p></div></td></tr>`;
+    body.querySelectorAll('[data-open-ja]').forEach(b => b.addEventListener('click', () => openJobApp(b.dataset.openJa)));
+  }
+  ['#jaPositionFilter', '#jaTypeFilter', '#jaStatusFilter'].forEach(sel => document.querySelector(sel)?.addEventListener('change', renderJobApps));
+  document.querySelector('#jaRefreshBtn')?.addEventListener('click', loadCareers);
+
+  async function updateJobApp(id, patch) {
+    const updated = await PGCC_AUTH.apiFetch(`/careers/applications/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+    const i = liveJobApps.findIndex(a => a._id === id);
+    if (i >= 0) liveJobApps[i] = updated;
+    renderJobApps();
+    const fresh = liveJobApps.filter(a => a.status === 'new').length;
+    const el = document.querySelector('#careersCount');
+    if (el) { el.textContent = fresh; el.style.display = fresh ? '' : 'none'; }
+    return updated;
+  }
+
+  function openJobApp(id) {
+    let a = liveJobApps.find(x => x._id === id);
+    if (!a) return;
+    if (a.status === 'new') updateJobApp(id, { status: 'reviewed' }).then(u => { a = u; const s = document.querySelector('#jaStatusSelect'); if (s) s.value = u.status; }).catch(() => {});
+    const isIt = a.applicantType === 'it';
+    const photo = resolveUploadUrl(a.passportUrl);
+    const docBtn = (url, label, icon) => url ? `<a class="btn btn-outline btn-sm" href="${escHtml(resolveUploadUrl(url))}" target="_blank" rel="noopener"><i class="bi ${icon}"></i> ${label}</a>` : '';
+    const d = (label, v) => detailRow(label, escHtml(v));
+    document.querySelector('#jobAppViewBody').innerHTML = `
+      <div class="flex items-center gap-16" style="margin-bottom:18px;">
+        <img src="${escHtml(photo)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';" alt="Passport" data-enlarge-ja style="width:84px;height:96px;border-radius:12px;object-fit:cover;border:2px solid var(--line);cursor:zoom-in;flex-shrink:0;" title="Click to enlarge">
+        <div>
+          <h3 style="margin-bottom:4px;">${escHtml(a.fullName)}</h3>
+          <div class="muted" style="font-size:13px;margin-bottom:6px;">${escHtml(a.positionTitle)}</div>
+          ${typePill(a.applicantType)} <span class="muted" style="font-size:12px;">Applied ${fmtDay(a.createdAt)}</span>
+        </div>
+      </div>
+      <div class="flex gap-8" style="flex-wrap:wrap;margin-bottom:18px;">
+        ${docBtn(a.cvUrl, 'Open CV', 'bi-file-earmark-person')}
+        ${docBtn(a.letterUrl, 'Open Application Letter', 'bi-file-earmark-text')}
+        <a class="btn btn-outline btn-sm" href="mailto:${escHtml(a.email)}"><i class="bi bi-envelope"></i> Email</a>
+        <a class="btn btn-outline btn-sm" href="tel:${escHtml(a.phone)}"><i class="bi bi-telephone"></i> Call</a>
+      </div>
+      <p class="eyebrow">PERSONAL INFORMATION</p>
+      <div class="grid grid-2" style="gap:14px;margin-bottom:18px;">
+        ${d('Email', a.email)}${d('Phone', a.phone)}${d('Gender', a.gender)}${d('Date of Birth', a.dob)}
+        ${d('State of Origin', a.stateOfOrigin)}${d('Address', a.address)}
+      </div>
+      <p class="eyebrow">${isIt ? 'SCHOOL & IT DETAILS' : 'QUALIFICATION & EXPERIENCE'}</p>
+      <div class="grid grid-2" style="gap:14px;margin-bottom:18px;">
+        ${isIt
+          ? d('Institution', a.institution) + d('Course of Study', a.courseOfStudy) + d('Level', a.level) + d('IT Duration', a.itDuration) + d('Preferred Start', a.startDate)
+          : d('Highest Qualification', a.qualification) + d('Years of Experience', a.yearsExperience)}
+      </div>
+      ${a.letterText ? `<p class="eyebrow">APPLICATION LETTER</p><div style="white-space:pre-wrap;border-left:3px solid var(--green-700);padding:4px 0 4px 14px;margin-bottom:18px;font-size:14px;line-height:1.7;">${escHtml(a.letterText)}</div>` : ''}
+      <hr style="border:none;border-top:1px solid var(--line);margin:18px 0;">
+      <div class="form-row">
+        <div class="form-field"><label>Status</label>
+          <select class="form-control" id="jaStatusSelect">${JA_STATUSES.map(s => `<option value="${s}" ${a.status === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select>
+        </div>
+      </div>
+      <div class="form-field"><label>Private note <span class="muted" style="font-weight:400;">(only admins see this)</span></label>
+        <textarea class="form-control" id="jaNote" maxlength="2000" style="min-height:80px;">${escHtml(a.adminNote || '')}</textarea>
+      </div>
+      <div class="flex gap-8" style="flex-wrap:wrap;">
+        <button class="btn btn-primary" id="jaSaveBtn" style="flex:1;"><i class="bi bi-check2"></i> Save</button>
+        <button class="btn btn-outline" id="jaDeleteBtn"><i class="bi bi-trash"></i> Delete</button>
+      </div>`;
+
+    document.querySelector('[data-enlarge-ja]')?.addEventListener('click', () => PGCC_UI.openImageLightbox(photo));
+    document.querySelector('#jaSaveBtn').addEventListener('click', async () => {
+      try {
+        await updateJobApp(id, { status: document.querySelector('#jaStatusSelect').value, adminNote: document.querySelector('#jaNote').value });
+        PGCC_UI.toast('Application updated', 'bi-check2-circle');
+        document.querySelector('#jobAppViewModal').classList.remove('open');
+      } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+    });
+    document.querySelector('#jaDeleteBtn').addEventListener('click', async () => {
+      if (!confirm(`Delete ${a.fullName}'s application? This cannot be undone.`)) return;
+      try {
+        await PGCC_AUTH.apiFetch(`/careers/applications/${id}`, { method: 'DELETE' });
+        document.querySelector('#jobAppViewModal').classList.remove('open');
+        PGCC_UI.toast('Application deleted', 'bi-trash');
+        loadCareers();
+      } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+    });
+    document.querySelector('#jobAppViewModal').classList.add('open');
+  }
+
   /* ---------------- boot ---------------- */
   loadOverview();
   loadStudents();
@@ -1992,5 +2234,6 @@ document.addEventListener('DOMContentLoaded', () => {
   loadBroadcastForm();
   loadBroadcastHistory();
   loadMessages();
+  loadCareers();
   PGCC_UI.animateVinesOnLoad();
 });

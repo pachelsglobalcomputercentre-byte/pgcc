@@ -40,6 +40,7 @@
       <a href="#manage-students" class="side-link" data-section="manage-students"><i class="bi bi-people"></i><span>Manage Students</span></a>
       <a href="#manage-instructors" class="side-link" data-section="manage-instructors"><i class="bi bi-person-workspace"></i><span>Manage Instructors</span></a>
       <a href="#approve-admissions" class="side-link" data-section="approve-admissions"><i class="bi bi-person-check"></i><span>Approve Admissions</span><span class="count" id="admCount">3</span></a>
+      <a href="#careers-admin" class="side-link" data-section="careers-admin"><i class="bi bi-briefcase"></i><span>Careers &amp; IT</span><span class="count" id="careersCount" style="display:none;"></span></a>
 
       <div class="side-group-label">Academics</div>
       <a href="#manage-courses" class="side-link" data-section="manage-courses"><i class="bi bi-journal-bookmark"></i><span>Manage Courses</span></a>
@@ -238,6 +239,46 @@
               <thead><tr><th>Student</th><th>Course</th><th>Amount</th><th>Status</th><th>Date</th><th></th></tr></thead>
               <tbody id="adminPaymentsBody"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CAREERS & IT PLACEMENT ============ -->
+      <section class="dash-section" id="careers-admin">
+        <div class="dash-head">
+          <div><h1>Careers &amp; IT Placement</h1><p class="muted">Post job and IT / SIWES openings for the home page, and review everyone who applies.</p></div>
+          <button class="btn btn-primary" id="addPositionBtn"><i class="bi bi-plus-lg"></i> Add Position</button>
+        </div>
+        <div class="settings-tabs">
+          <button type="button" class="active" data-careers-tab="applicants">Applicants</button>
+          <button type="button" data-careers-tab="positions">Positions</button>
+        </div>
+
+        <div data-careers-pane="applicants">
+          <div class="flex gap-8" style="flex-wrap:wrap;margin-bottom:16px;">
+            <select class="form-control" id="jaPositionFilter" style="width:auto;"><option value="">All positions</option></select>
+            <select class="form-control" id="jaTypeFilter" style="width:auto;"><option value="">Jobs &amp; IT</option><option value="job">Jobs only</option><option value="it">IT / SIWES only</option></select>
+            <select class="form-control" id="jaStatusFilter" style="width:auto;"><option value="">Any status</option><option value="new">New</option><option value="reviewed">Reviewed</option><option value="shortlisted">Shortlisted</option><option value="hired">Hired</option><option value="rejected">Rejected</option></select>
+            <button class="btn btn-outline btn-sm" id="jaRefreshBtn"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+          </div>
+          <div class="panel">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Applicant</th><th>Position</th><th>Type</th><th>Applied</th><th>Status</th><th></th></tr></thead>
+                <tbody id="jobAppsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div data-careers-pane="positions" style="display:none;">
+          <div class="panel">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Position</th><th>Type</th><th>Deadline</th><th>Applicants</th><th>Status</th><th></th></tr></thead>
+                <tbody id="positionsBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -714,6 +755,42 @@ Correct Answer: A</pre>
   <div class="d-modal" style="max-width:600px;">
     <div class="d-modal-head"><h3>Edit Applicant Details</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
     <div id="editApplicationBody"></div>
+  </div>
+</div>
+
+<div class="d-modal-overlay" id="positionEditModal">
+  <div class="d-modal" style="max-width:620px;">
+    <div class="d-modal-head"><h3 id="positionEditTitle">Add Position</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <form id="positionForm">
+      <div class="form-field"><label>Position Title *</label><input class="form-control" name="title" required maxlength="150" placeholder="e.g. Computer Instructor, or IT Student — Web Development"></div>
+      <div class="form-row">
+        <div class="form-field"><label>Who is it for? *</label>
+          <select class="form-control" name="type"><option value="job">Job (staff / employment)</option><option value="it">IT / SIWES students</option></select>
+        </div>
+        <div class="form-field"><label>Status</label>
+          <select class="form-control" name="status"><option value="open">Open — shown on the home page</option><option value="closed">Closed — hidden</option></select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-field"><label>Department</label><input class="form-control" name="department" maxlength="100" placeholder="e.g. Training"></div>
+        <div class="form-field"><label>Location</label><input class="form-control" name="location" maxlength="100" placeholder="e.g. Benin City"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-field"><label>Job type / duration</label><input class="form-control" name="employmentType" maxlength="60" placeholder="e.g. Full-time, Part-time, 3–6 months"></div>
+        <div class="form-field"><label>Application deadline <span class="muted" style="font-weight:400;">(optional)</span></label><input class="form-control" type="date" name="deadline"></div>
+      </div>
+      <div class="form-field"><label>Description</label><textarea class="form-control" name="description" maxlength="5000" placeholder="What the role involves"></textarea></div>
+      <div class="form-field"><label>Requirements</label><textarea class="form-control" name="requirements" maxlength="5000" placeholder="One per line, e.g.&#10;- OND/HND in Computer Science&#10;- Good communication skills"></textarea></div>
+      <p id="positionFormError" style="display:none;color:var(--coral);font-size:13px;"></p>
+      <button type="submit" class="btn btn-primary btn-block"><i class="bi bi-check2"></i> Save Position</button>
+    </form>
+  </div>
+</div>
+
+<div class="d-modal-overlay" id="jobAppViewModal">
+  <div class="d-modal" style="max-width:680px;">
+    <div class="d-modal-head"><h3>Application</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <div id="jobAppViewBody"></div>
   </div>
 </div>
 

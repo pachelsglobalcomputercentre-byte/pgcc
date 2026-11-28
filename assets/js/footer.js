@@ -31,6 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <a href="${base}courses.html">Courses</a>
           <a href="${base}admission.html">Admission</a>
           <a href="${base}news.html">News &amp; Announcements</a>
+          <a href="${base}index.html#careers">Careers &amp; IT Placement</a>
           <a href="${base}contact.html">Contact</a>
         </div>
         <div class="footer-col">

@@ -112,14 +112,30 @@ async function storeFile(file) {
   delete file.buffer; // free the memory once stored
 }
 
+// Optional per-field rules, checked BEFORE anything is stored, e.g.
+//   upload.fields([{ name: 'cv' }], { cv: { types: ['application/pdf'], maxBytes: 5e6, label: 'CV' } })
+function checkRules(files, rules) {
+  if (!rules) return null;
+  for (const f of files) {
+    const rule = rules[f.fieldname];
+    if (!rule) continue;
+    const label = rule.label || f.fieldname;
+    if (rule.types && !rule.types.includes(f.mimetype)) return `${label}: ${rule.typesHint || 'this file type is not allowed'}.`;
+    if (rule.maxBytes && f.size > rule.maxBytes) return `${label} is too large (max ${Math.round(rule.maxBytes / 1024 / 1024)}MB).`;
+  }
+  return null;
+}
+
 // Runs after multer has parsed the request: stores every received file.
-async function storeAll(req, res, next) {
+const storeAll = (rules) => async function storeAll(req, res, next) {
   const files = [];
   if (req.file) files.push(req.file);
   if (req.files) {
     if (Array.isArray(req.files)) files.push(...req.files);
     else Object.values(req.files).forEach(list => files.push(...list));
   }
+  const problem = checkRules(files, rules);
+  if (problem) return res.status(400).json({ error: problem });
   try {
     await Promise.all(files.map(storeFile));
     next();
@@ -127,13 +143,13 @@ async function storeAll(req, res, next) {
     console.error('File upload failed:', err.message || err);
     res.status(502).json({ error: `File upload failed: ${err.message || 'storage service error'}. Please try again.` });
   }
-}
+};
 
 // Same API as multer; each returns [parse, store] which Express runs in order.
 const upload = {
-  single: (field) => [multerInstance.single(field), storeAll],
-  fields: (fields) => [multerInstance.fields(fields), storeAll],
-  array: (field, maxCount) => [multerInstance.array(field, maxCount), storeAll],
+  single: (field, rules) => [multerInstance.single(field), storeAll(rules)],
+  fields: (fields, rules) => [multerInstance.fields(fields), storeAll(rules)],
+  array: (field, maxCount, rules) => [multerInstance.array(field, maxCount), storeAll(rules)],
   none: () => multerInstance.none()
 };
 

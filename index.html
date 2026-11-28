@@ -29,6 +29,7 @@
       <a href="courses.html" class="nav-link">Courses</a>
       <a href="admission.html" class="nav-link">Admission</a>
       <a href="news.html" class="nav-link">News</a>
+      <a href="#careers" class="nav-link">Careers</a>
       <a href="ai-assistant.html" class="nav-link">AI Assistant</a>
       <div class="dropdown">
         <a href="#" class="nav-link">Portals <i class="bi bi-chevron-down" style="font-size:10px;"></i></a>
@@ -55,6 +56,7 @@
   <a href="courses.html">Courses</a>
   <a href="admission.html">Admission</a>
   <a href="news.html">News</a>
+  <a href="#careers">Careers</a>
   <a href="ai-assistant.html">AI Assistant</a>
   <a href="contact.html">Contact</a>
   <a href="login.html">Log In</a>
@@ -163,6 +165,129 @@
   </div>
 </section>
 
+<!-- ============ CAREERS & IT PLACEMENT ============ -->
+<section class="section" id="careers">
+  <div class="container">
+    <div class="section-head center reveal">
+      <div class="eyebrow" style="justify-content:center;">CAREERS &amp; IT PLACEMENT</div>
+      <h2>Work with us, or do your IT here</h2>
+      <p>Open staff positions and industrial training (IT / SIWES) placements at PGCC Institute. Pick a position, fill the form and upload your documents.</p>
+    </div>
+
+    <div class="filter-bar" id="careersFilter" style="justify-content:center;margin-bottom:28px;">
+      <button type="button" class="chip active" data-careers-filter="all">All openings</button>
+      <button type="button" class="chip" data-careers-filter="job"><i class="bi bi-briefcase"></i> Jobs</button>
+      <button type="button" class="chip" data-careers-filter="it"><i class="bi bi-mortarboard"></i> IT / SIWES Students</button>
+    </div>
+    <div class="grid grid-3" id="careersGrid">
+      <div class="careers-empty" style="grid-column:1/-1;text-align:center;padding:30px 0;color:var(--ink-soft);"><i class="bi bi-arrow-repeat"></i> Loading open positions…</div>
+    </div>
+
+    <div id="careersFormWrap" style="display:none;max-width:860px;margin:44px auto 0;">
+      <div class="card" style="padding:clamp(20px,4vw,36px);">
+        <div class="flex justify-between items-center" style="gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+          <h3 style="margin:0;font-size:22px;">Application Form</h3>
+          <button type="button" class="btn btn-outline btn-sm" id="careersCancelBtn"><i class="bi bi-x-lg"></i> Close</button>
+        </div>
+        <p class="muted" style="font-size:14px;margin-bottom:24px;">Fields marked * are required. Your documents are sent securely to PGCC Institute.</p>
+
+        <form id="careersForm" novalidate>
+          <div class="form-field"><label for="cPosition">Position *</label>
+            <select id="cPosition" name="positionId" class="form-control" required></select>
+            <p class="hint" id="cPositionHint"></p>
+          </div>
+
+          <p class="eyebrow" style="margin:28px 0 14px;">PERSONAL INFORMATION</p>
+          <div class="form-row">
+            <div class="form-field"><label for="cName">Full Name *</label><input id="cName" name="fullName" class="form-control" required maxlength="120" autocomplete="name"></div>
+            <div class="form-field"><label for="cEmail">Email Address *</label><input id="cEmail" name="email" type="email" class="form-control" required maxlength="200" autocomplete="email"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-field"><label for="cPhone">Phone Number *</label><input id="cPhone" name="phone" type="tel" class="form-control" required maxlength="40" autocomplete="tel" placeholder="080X XXX XXXX"></div>
+            <div class="form-field"><label for="cGender">Gender *</label>
+              <select id="cGender" name="gender" class="form-control" required><option value="">Select gender</option><option>Female</option><option>Male</option></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field"><label for="cDob">Date of Birth *</label><input id="cDob" name="dob" type="date" class="form-control" required></div>
+            <div class="form-field"><label for="cState">State of Origin *</label><select id="cState" name="stateOfOrigin" class="form-control" required></select></div>
+          </div>
+          <div class="form-field"><label for="cAddress">Residential Address *</label><textarea id="cAddress" name="address" class="form-control" required maxlength="500" style="min-height:80px;" placeholder="Street, city, state"></textarea></div>
+
+          <div id="cJobFields">
+            <p class="eyebrow" style="margin:28px 0 14px;">QUALIFICATION &amp; EXPERIENCE</p>
+            <div class="form-row">
+              <div class="form-field"><label for="cQual">Highest Qualification *</label>
+                <select id="cQual" name="qualification" class="form-control">
+                  <option value="">Select qualification</option>
+                  <option>SSCE / O'Level</option><option>OND / NCE</option><option>HND</option><option>B.Sc / B.Tech / B.Ed</option><option>M.Sc / MBA</option><option>PhD</option><option>Professional Certificate</option>
+                </select>
+              </div>
+              <div class="form-field"><label for="cExp">Years of Experience</label>
+                <select id="cExp" name="yearsExperience" class="form-control">
+                  <option value="">Select</option><option>No experience</option><option>Less than 1 year</option><option>1–2 years</option><option>3–5 years</option><option>More than 5 years</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="cItFields" style="display:none;">
+            <p class="eyebrow" style="margin:28px 0 14px;">SCHOOL &amp; IT DETAILS</p>
+            <div class="form-row">
+              <div class="form-field"><label for="cInst">Institution *</label><input id="cInst" name="institution" class="form-control" maxlength="150" placeholder="e.g. University of Benin"></div>
+              <div class="form-field"><label for="cCourse">Course of Study *</label><input id="cCourse" name="courseOfStudy" class="form-control" maxlength="150" placeholder="e.g. Computer Science"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-field"><label for="cLevel">Level *</label>
+                <select id="cLevel" name="level" class="form-control"><option value="">Select level</option><option>ND 1</option><option>ND 2</option><option>HND 1</option><option>200 Level</option><option>300 Level</option><option>400 Level</option><option>500 Level</option><option>Other</option></select>
+              </div>
+              <div class="form-field"><label for="cDuration">IT Duration *</label>
+                <select id="cDuration" name="itDuration" class="form-control"><option value="">Select duration</option><option>3 months</option><option>4 months</option><option>6 months</option><option>12 months</option></select>
+              </div>
+            </div>
+            <div class="form-field" style="max-width:420px;"><label for="cStart">Preferred Start Date</label><input id="cStart" name="startDate" type="date" class="form-control"></div>
+          </div>
+
+          <p class="eyebrow" style="margin:28px 0 14px;">DOCUMENTS</p>
+          <div class="form-row">
+            <div class="form-field"><label for="cPassport">Passport Photograph * <span class="muted" style="font-weight:400;">(JPG/PNG, max 2MB)</span></label>
+              <input id="cPassport" name="passport" type="file" class="form-control" accept="image/jpeg,image/png" required>
+              <p class="hint" id="cPassportHint"></p>
+            </div>
+            <div class="form-field"><label for="cCv">CV / Résumé * <span class="muted" style="font-weight:400;">(PDF/Word, max 5MB)</span></label>
+              <input id="cCv" name="cv" type="file" class="form-control" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+              <p class="hint" id="cCvHint"></p>
+            </div>
+          </div>
+          <div class="form-field"><label for="cLetter">Application Letter * <span class="muted" style="font-weight:400;">(upload PDF/Word, max 5MB — or type it below)</span></label>
+            <input id="cLetter" name="letter" type="file" class="form-control" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+            <p class="hint" id="cLetterHint"></p>
+          </div>
+          <div class="form-field"><label for="cLetterText">…or type your application letter</label>
+            <textarea id="cLetterText" name="letterText" class="form-control" maxlength="8000" placeholder="Dear Sir/Madam, I am writing to apply for…"></textarea>
+          </div>
+
+          <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+            <label>Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+          </div>
+          <label class="flex gap-8" style="align-items:flex-start;font-size:13.5px;margin:6px 0 18px;cursor:pointer;">
+            <input type="checkbox" id="cConsent" style="margin-top:3px;"> <span>I confirm the information and documents I have provided are true and correct.</span>
+          </label>
+          <p id="careersFormStatus" role="status" style="display:none;font-size:13.5px;margin:0 0 14px;padding:10px 14px;border-radius:8px;"></p>
+          <button type="submit" class="btn btn-primary btn-block" id="careersSubmitBtn"><i class="bi bi-send"></i> Submit Application</button>
+        </form>
+
+        <div id="careersSuccess" style="display:none;text-align:center;padding:20px 0;">
+          <div class="feature-ic" style="margin:0 auto 14px;width:64px;height:64px;font-size:28px;"><i class="bi bi-check2-circle"></i></div>
+          <h3 style="margin-bottom:8px;">Application received!</h3>
+          <p class="muted" id="careersSuccessText" style="max-width:480px;margin:0 auto 20px;">Thank you. We have received your application and documents and will contact you if you are shortlisted.</p>
+          <button type="button" class="btn btn-outline btn-sm" id="careersAnotherBtn">Apply for another position</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ STATS BAND ============ -->
 <section class="section-tight">
   <div class="container reveal">
@@ -262,6 +387,7 @@
 <script src="assets/js/data.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>
+<script src="assets/js/careers.js"></script>
 <script>
   // Home page dynamic sections
   document.addEventListener('DOMContentLoaded', async () => {

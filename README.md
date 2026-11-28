@@ -40,6 +40,7 @@ admissions, login/2FA, payments, courses & lessons (with drip-scheduled
 modules and per-module quizzes), exams (module-gated, one attempt),
 assignments (post, submit, grade), attendance, notifications/broadcast,
 Contact-page messages (saved, emailed to the school, answered from Admin → Contact Messages),
+Careers & IT placement (admin posts job / IT-SIWES openings; applicants on the home page upload passport, CV and letter — saved, emailed to the school with attachments, reviewed in Admin → Careers & IT),
 Online vs. Physical training separation, and admin analytics.
 
 **Still mocked (reads from `assets/js/data.js`):** a few lower-priority
