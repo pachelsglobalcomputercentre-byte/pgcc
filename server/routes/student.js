@@ -12,6 +12,7 @@ const Assignment = require('../models/Assignment');
 const AssignmentSubmission = require('../models/AssignmentSubmission');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
+const { isWordLesson, readLessonFile } = require('../utils/lessonFiles');
 
 const router = express.Router();
 
@@ -162,11 +163,62 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
     m.quizRequired = state.quizRequired;
     m.quizPassed = state.quizPassed;
     m.dripLocked = state.dripLocked;
-    m.lessons.forEach(l => { l.completed = completed.has(String(l._id)); });
+    m.lessons.forEach(l => {
+      l.completed = completed.has(String(l._id));
+      // Word lessons are view-only: the student never receives the file's
+      // address, only a flag telling the page to use the protected viewer.
+      if (isWordLesson(l)) {
+        l.contentType = 'doc';
+        l.protectedDoc = true;
+        delete l.fileUrl;
+        delete l.fileName;
+      }
+      // Content of locked modules isn't sent until the module unlocks.
+      if (m.locked) { delete l.fileUrl; delete l.videoUrl; delete l.richTextHtml; }
+    });
     if (m.quiz) { delete m.quiz.questionPool; } // never leak correct answers or full pool
   });
 
   res.json(courseObj);
+});
+
+/* GET /api/student/lessons/:lessonId/document — the bytes of a Word
+   lesson, for the on-screen viewer only. Requires login, enrollment in a
+   published course containing the lesson, and an unlocked module. The
+   response is never cached and has no filename, and since it needs the
+   login token in a header, pasting the address in a browser gets nothing. */
+router.get('/lessons/:lessonId/document', requireAuth, requireRole('student'), async (req, res) => {
+  const user = await User.findById(req.user.uid);
+  const app = user && await Application.findById(user.applicationId);
+  if (!app) return res.status(404).json({ error: 'No enrollment found.' });
+
+  const course = await Course.findOne({ title: app.course, status: 'published' });
+  if (!course) return res.status(404).json({ error: 'Course not found.' });
+
+  const owningModule = course.modules.find(m => m.lessons.some(l => String(l._id) === req.params.lessonId));
+  if (!owningModule) return res.status(404).json({ error: 'Lesson not found.' });
+  const lesson = owningModule.lessons.find(l => String(l._id) === req.params.lessonId);
+  if (!isWordLesson(lesson)) return res.status(404).json({ error: 'This lesson has no document.' });
+
+  const { moduleStates } = await computeModuleProgress(course, app);
+  const state = moduleStates.find(s => s.moduleId === String(owningModule._id));
+  if (state.locked) return res.status(403).json({ error: 'This module is still locked.' });
+
+  let bytes;
+  try {
+    bytes = await readLessonFile(lesson.fileUrl);
+  } catch (err) {
+    console.error(`Could not read lesson document ${lesson._id}:`, err.message);
+    return res.status(502).json({ error: 'The lesson document could not be loaded. If this keeps happening, tell the school — the file may need to be uploaded again.' });
+  }
+
+  res.set({
+    'Content-Type': 'application/octet-stream',
+    'Cache-Control': 'no-store, private, max-age=0',
+    'Pragma': 'no-cache',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.send(bytes);
 });
 
 /* POST /api/student/lessons/:lessonId/complete — toggle a lesson done/not

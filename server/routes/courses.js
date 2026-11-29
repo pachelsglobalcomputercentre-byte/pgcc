@@ -1,17 +1,28 @@
 const express = require('express');
 const Course = require('../models/Course');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const jwt = require('jsonwebtoken');
 const upload = require('../middleware/upload');
+const { DOCX_MIME, isDocxName, stripPrivateCourseContent } = require('../utils/lessonFiles');
 
 const router = express.Router();
 
 /* ---------- Public: only PUBLISHED courses (marketing site + admission form) ---------- */
+// Public responses never include lesson files/links or quiz answers —
+// those are only for the admin editor and (file-less) enrolled students.
 router.get('/', async (req, res) => {
   const filter = { status: 'published' };
   if (req.query.deliveryMode === 'online' || req.query.deliveryMode === 'physical') filter.deliveryMode = req.query.deliveryMode;
   const courses = await Course.find(filter).sort({ createdAt: -1 });
-  res.json(courses);
+  res.json(courses.map(c => stripPrivateCourseContent(c.toObject())));
 });
+
+function isAdminRequest(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return false;
+  try { return jwt.verify(header.slice(7), process.env.JWT_SECRET).role === 'admin'; }
+  catch { return false; }
+}
 
 /* ---------- Admin: every course regardless of status, with a clear badge in the UI ---------- */
 router.get('/admin/all', requireAuth, requireRole('admin'), async (req, res) => {
@@ -22,7 +33,9 @@ router.get('/admin/all', requireAuth, requireRole('admin'), async (req, res) => 
 router.get('/:id', async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
-  res.json(course);
+  if (isAdminRequest(req)) return res.json(course);
+  if (course.status !== 'published') return res.status(404).json({ error: 'Course not found.' });
+  res.json(stripPrivateCourseContent(course.toObject()));
 });
 
 /* ---------- Admin: create / edit / delete ----------
@@ -147,8 +160,19 @@ router.put('/:id/modules/:moduleId/quiz', requireAuth, requireRole('admin'), asy
   res.json(mod.quiz);
 });
 
-/* ---------- Admin: lessons (accepts an optional file upload for pdf/zip/ppt types) ---------- */
-router.post('/:id/modules/:moduleId/lessons', requireAuth, requireRole('admin'), upload.single('file'), async (req, res) => {
+/* ---------- Admin: lessons (accepts an optional file upload for pdf/doc/zip/ppt types) ---------- */
+const [parseLessonFile, storeLessonFile] = upload.single('file');
+// Word lessons must be .docx (the modern format the student viewer can
+// draw). Checked before anything is uploaded to storage.
+function checkLessonFile(req, res, next) {
+  if (req.body?.contentType === 'doc' && req.file && !(req.file.mimetype === DOCX_MIME || isDocxName(req.file.originalname))) {
+    return res.status(400).json({ error: 'Word lessons must be a .docx file. Open old .doc files in Word and use "Save As" → Word Document (.docx).' });
+  }
+  next();
+}
+const lessonUpload = [parseLessonFile, checkLessonFile, storeLessonFile];
+
+router.post('/:id/modules/:moduleId/lessons', requireAuth, requireRole('admin'), lessonUpload, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
@@ -169,7 +193,7 @@ router.post('/:id/modules/:moduleId/lessons', requireAuth, requireRole('admin'),
   res.status(201).json(course);
 });
 
-router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole('admin'), upload.single('file'), async (req, res) => {
+router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole('admin'), lessonUpload, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
@@ -183,6 +207,9 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole(
   if (b.richTextHtml !== undefined) lesson.richTextHtml = b.richTextHtml;
   if (b.videoUrl !== undefined) lesson.videoUrl = b.videoUrl;
   if (req.file) { lesson.fileUrl = req.file.url; lesson.fileName = req.file.originalname; }
+  if (lesson.contentType === 'doc' && lesson.fileUrl && !isDocxName(lesson.fileName) && !isDocxName(lesson.fileUrl)) {
+    return res.status(400).json({ error: 'This lesson\'s current file is not a .docx — upload a .docx file to make it a Word lesson.' });
+  }
 
   course.status = 'draft';
   await course.save();

@@ -794,7 +794,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
   }
   function iconForType(t) {
-    return { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' }[t] || 'file-text';
+    return { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', doc: 'file-earmark-word', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' }[t] || 'file-text';
   }
 
   /* ---------- Add / Edit Module (title + drip unlock week) ---------- */
@@ -976,7 +976,14 @@ document.addEventListener('DOMContentLoaded', () => {
   function toggleLessonTypeFields(type) {
     document.querySelector('#lessonTextWrap').style.display = type === 'text' ? 'block' : 'none';
     document.querySelector('#lessonVideoWrap').style.display = type === 'video' ? 'block' : 'none';
-    document.querySelector('#lessonFileWrap').style.display = ['pdf', 'zip', 'ppt'].includes(type) ? 'block' : 'none';
+    document.querySelector('#lessonFileWrap').style.display = ['pdf', 'doc', 'zip', 'ppt'].includes(type) ? 'block' : 'none';
+    const input = document.querySelector('#lessonFileInput');
+    const hint = document.querySelector('#lessonFileHint');
+    const accept = { pdf: '.pdf,application/pdf', doc: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', zip: '.zip', ppt: '.ppt,.pptx' };
+    if (input) input.accept = accept[type] || '';
+    const DOC_HINT = 'Students read it inside their portal with the same fonts, colours and images — they cannot download, copy or print it. Must be .docx (in Word: File → Save As → Word Document).';
+    if (hint && type === 'doc' && !hint.textContent.startsWith('Current file')) hint.textContent = DOC_HINT;
+    else if (hint && type !== 'doc' && hint.textContent === DOC_HINT) hint.textContent = '';
   }
 
   document.querySelector('#saveLessonBtn')?.addEventListener('click', async () => {

@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 const lessonSchema = new mongoose.Schema({
   title: { type: String, required: true },
   order: { type: Number, default: 0 },
-  contentType: { type: String, enum: ['text', 'video', 'pdf', 'zip', 'ppt'], default: 'text' },
+  contentType: { type: String, enum: ['text', 'video', 'pdf', 'doc', 'zip', 'ppt'], default: 'text' }, // doc = Word (.docx), view-only for students
   richTextHtml: { type: String, default: '' }, // for 'text' lessons, written with the rich text editor
   videoUrl: { type: String, default: '' },      // YouTube embed link, for 'video' lessons
-  fileUrl: { type: String, default: '' },       // /uploads path, for pdf/zip/ppt lessons
+  fileUrl: { type: String, default: '' },       // Cloudinary URL (or /uploads path locally), for pdf/doc/zip/ppt lessons
   fileName: { type: String, default: '' }
 }, { _id: true });
 

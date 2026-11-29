@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   /* ---------- My Lessons (real — grouped by module, with sequential locking) ---------- */
   const lessonGrid = document.querySelector('#lessonsGrid');
   function iconForType(t) {
-    return { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' }[t] || 'file-text';
+    return { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', doc: 'file-earmark-word', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' }[t] || 'file-text';
   }
   function renderLessons() {
     if (!lessonGrid) return;
@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="card" data-lesson-cat="${l.contentType}" style="${m.locked ? 'opacity:0.55;' : ''}">
             <div class="thumb" style="aspect-ratio:16/10;position:relative;overflow:hidden;background:var(--green-100);display:grid;place-items:center;">
               <i class="bi bi-${m.locked ? 'lock-fill' : iconForType(l.contentType)}" style="font-size:34px;color:var(--green-700);"></i>
-              <span class="course-level"><i class="bi bi-${iconForType(l.contentType)}"></i> ${l.contentType.toUpperCase()}</span>
+              <span class="course-level"><i class="bi bi-${iconForType(l.contentType)}"></i> ${l.contentType === 'doc' ? 'DOCUMENT' : l.contentType.toUpperCase()}</span>
               ${l.completed ? '<span class="course-price" style="background:var(--green-500);color:#fff;"><i class="bi bi-check2"></i> Watched</span>' : ''}
             </div>
             <div class="course-body">
@@ -276,7 +276,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const { lesson } = found;
     document.querySelector('#lessonModalTitle').textContent = lesson.title;
     const body = document.querySelector('#lessonModalBody');
-    if (lesson.contentType === 'video' && lesson.videoUrl) {
+    PGCC_PROTECTED_DOC.close();
+    if (lesson.protectedDoc) {
+      // Word lesson: drawn on screen with its original formatting; the
+      // student never gets the file itself.
+      body.innerHTML = '';
+      const wm = [me?.name, me?.email].filter(Boolean).join(' · ') || 'PGCC Institute';
+      PGCC_PROTECTED_DOC.open(body, lessonId, `${wm} · PGCC Institute`);
+      const note = document.createElement('p');
+      note.className = 'muted';
+      note.style.cssText = 'font-size:12px;margin:8px 0 12px;';
+      note.innerHTML = '<i class="bi bi-shield-lock"></i> View-only course material — downloading, copying and printing are disabled.';
+      body.appendChild(note);
+    } else if (lesson.contentType === 'video' && lesson.videoUrl) {
       body.innerHTML = `<div style="aspect-ratio:16/9;max-height:calc(100vh - 220px);background:#000;border-radius:var(--r-md);overflow:hidden;margin-bottom:16px;"><iframe width="100%" height="100%" src="${lesson.videoUrl}" allow="autoplay; encrypted-media" allowfullscreen style="border:0;"></iframe></div>`;
     } else if (lesson.contentType === 'text') {
       body.innerHTML = `<div style="margin-bottom:16px;line-height:1.8;font-size:15.5px;max-width:820px;">${lesson.richTextHtml || '<p class="muted">No content has been added yet.</p>'}</div>`;
@@ -304,6 +316,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     markBtn.dataset.lessonId = lessonId;
     markBtn.innerHTML = lesson.completed ? '<i class="bi bi-arrow-counterclockwise"></i> Mark as Not Watched' : '<i class="bi bi-check2"></i> Mark as Watched';
     document.querySelector('#lessonModal').classList.add('open');
+  }
+
+  // Whenever the lesson window closes (X button, overlay, or after marking
+  // watched), remove the Word document and its protections.
+  const lessonModalEl = document.querySelector('#lessonModal');
+  if (lessonModalEl) {
+    new MutationObserver(() => {
+      if (!lessonModalEl.classList.contains('open')) PGCC_PROTECTED_DOC.close();
+    }).observe(lessonModalEl, { attributes: true, attributeFilter: ['class'] });
   }
 
   document.querySelector('#markWatchedBtn')?.addEventListener('click', async function () {
