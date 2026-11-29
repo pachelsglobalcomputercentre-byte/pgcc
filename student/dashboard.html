@@ -136,17 +136,18 @@
       <!-- ============ MY LESSONS ============ -->
       <section class="dash-section" id="my-lessons">
         <div class="dash-head">
-          <div><h1>My Lessons</h1><p class="muted">Videos, PDFs, and files uploaded by your instructors.</p></div>
+          <div><h1>My Lessons</h1><p class="muted">Your course, module by module. Open a module to see its lessons.</p></div>
           <select class="form-control" id="lessonTypeFilter" style="max-width:180px;">
             <option value="all">All Types</option>
             <option value="video">Videos</option>
             <option value="pdf">PDFs</option>
             <option value="doc">Documents</option>
+            <option value="text">Readings</option>
+            <option value="ppt">Presentations</option>
             <option value="zip">ZIP Files</option>
-            <option value="code">Source Code</option>
           </select>
         </div>
-        <div class="grid grid-3" id="lessonsGrid"></div>
+        <div id="lessonsGrid" class="mod-list"></div>
       </section>
 
       <!-- ============ ASSIGNMENTS ============ -->
@@ -261,11 +262,29 @@
 </div>
 
 <!-- ============ MODALS ============ -->
-<div class="d-modal-overlay d-modal-overlay-full" id="lessonModal">
-  <div class="d-modal d-modal-full">
-    <div class="d-modal-head"><h3 id="lessonModalTitle">Lesson</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
-    <div class="d-modal-full-body" id="lessonModalBody"></div>
-    <button class="btn btn-primary btn-block btn-sm" id="markWatchedBtn"><i class="bi bi-check2"></i> Mark as Watched</button>
+<!-- Full-screen lesson reader -->
+<div class="d-modal-overlay lesson-reader" id="lessonModal" role="dialog" aria-modal="true" aria-labelledby="lessonModalTitle">
+  <div class="lr-frame">
+    <header class="lr-bar">
+      <button type="button" class="lr-btn lr-back" data-modal-close title="Back to lessons (Esc)" aria-label="Back to lessons"><i class="bi bi-arrow-left"></i></button>
+      <div class="lr-titles">
+        <span class="lr-kicker" id="lessonModalModule"></span>
+        <h3 id="lessonModalTitle">Lesson</h3>
+      </div>
+      <div class="lr-zoom" id="lessonZoom" hidden>
+        <button type="button" class="lr-btn" id="lrZoomOut" title="Zoom out (Ctrl −)" aria-label="Zoom out"><i class="bi bi-dash-lg"></i></button>
+        <button type="button" class="lr-zoom-level" id="lrZoomLevel" title="Reset zoom (Ctrl 0)">100%</button>
+        <button type="button" class="lr-btn" id="lrZoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in"><i class="bi bi-plus-lg"></i></button>
+        <button type="button" class="lr-btn" id="lrZoomFit" title="Fit page width" aria-label="Fit page width"><i class="bi bi-arrows-angle-expand"></i></button>
+      </div>
+      <div class="lr-nav">
+        <button type="button" class="lr-btn" id="lrPrev" title="Previous lesson" aria-label="Previous lesson"><i class="bi bi-chevron-left"></i></button>
+        <span class="lr-pos" id="lrPos"></span>
+        <button type="button" class="lr-btn" id="lrNext" title="Next lesson" aria-label="Next lesson"><i class="bi bi-chevron-right"></i></button>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm lr-watched" id="markWatchedBtn"><i class="bi bi-check2"></i> <span>Mark as Watched</span></button>
+    </header>
+    <div class="lr-body" id="lessonModalBody"></div>
   </div>
 </div>
 

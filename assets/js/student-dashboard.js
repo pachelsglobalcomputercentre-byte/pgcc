@@ -200,136 +200,216 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   renderMyCourses();
 
-  /* ---------- My Lessons (real — grouped by module, with sequential locking) ---------- */
+  /* ---------- My Lessons: modules in course order, lessons nested inside ---------- */
   const lessonGrid = document.querySelector('#lessonsGrid');
+  const escL = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function iconForType(t) {
     return { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', doc: 'file-earmark-word', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' }[t] || 'file-text';
   }
+  function typeLabel(t) {
+    return { text: 'Reading', video: 'Video', pdf: 'PDF', doc: 'Document', zip: 'ZIP file', ppt: 'Presentation' }[t] || 'Lesson';
+  }
+  const openModules = new Set(); // which modules the student has expanded
+  let modulesInitialised = false;
+
   function renderLessons() {
     if (!lessonGrid) return;
     if (!me) {
-      lessonGrid.innerHTML = `<div style="grid-column:1/-1;" class="grid grid-3">${D.lessons.map(l => `
-        <div class="card" data-lesson-cat="${l.type}">
-          <div class="thumb" style="aspect-ratio:16/10;position:relative;overflow:hidden;">
-            <img src="${l.thumb}" onerror="${ONERR}" style="width:100%;height:100%;object-fit:cover;" alt="">
-            <span class="course-level"><i class="bi bi-${iconForType(l.type)}"></i> ${l.type.toUpperCase()}</span>
-          </div>
-          <div class="course-body"><span class="course-cat">${l.course}</span><h3 style="font-size:16.5px;">${l.title}</h3></div>
-        </div>`).join('')}</div>`;
+      lessonGrid.innerHTML = `<div class="empty-state"><div class="ic"><i class="bi bi-journal-x"></i></div><h4>Lessons appear once you're logged in</h4></div>`;
       return;
     }
     if (!realCourse) {
-      lessonGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-journal-x"></i></div><h4>No course enrolled yet</h4></div>`;
+      lessonGrid.innerHTML = `<div class="empty-state"><div class="ic"><i class="bi bi-journal-x"></i></div><h4>No course enrolled yet</h4></div>`;
       return;
     }
     if (!realCourse.modules.length) {
-      lessonGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-camera-reels"></i></div><h4>No lessons uploaded yet</h4><p class="muted">Your instructor hasn't added any lessons to this course yet.</p></div>`;
+      lessonGrid.innerHTML = `<div class="empty-state"><div class="ic"><i class="bi bi-camera-reels"></i></div><h4>No lessons uploaded yet</h4><p class="muted">Your instructor hasn't added any lessons to this course yet.</p></div>`;
       return;
     }
-    lessonGrid.innerHTML = realCourse.modules.map((m, mi) => `
-      <div style="grid-column:1/-1;margin-bottom:6px;">
-        <div class="flex items-center gap-12" style="margin-bottom:14px;">
-          <span class="pill ${m.complete ? 'pill-green' : m.locked ? 'pill-outline' : 'pill-sky'}"><i class="bi bi-${m.locked ? 'lock-fill' : m.complete ? 'check2-circle' : 'unlock'}"></i> Module ${mi + 1}: ${m.title}</span>
-          ${m.locked ? '<span class="muted" style="font-size:12.5px;">Complete the previous module to unlock</span>' : ''}
+    // First visit: open the module the student is currently working on.
+    if (!modulesInitialised) {
+      modulesInitialised = true;
+      const current = realCourse.modules.find(m => !m.locked && !m.complete) || realCourse.modules.find(m => !m.locked);
+      if (current) openModules.add(current._id);
+    }
+
+    lessonGrid.innerHTML = realCourse.modules.map((m, mi) => {
+      const total = m.lessons.length;
+      const done = m.lessons.filter(l => l.completed).length;
+      const pct = total ? Math.round(done / total * 100) : 0;
+      const status = m.locked ? 'locked' : m.complete ? 'complete' : '';
+      const quiz = m.quizRequired ? ` · Quiz ${m.quizPassed ? 'passed' : 'required'}` : '';
+      const lockNote = m.dripLocked ? `Unlocks in course week ${m.unlockWeek}.` : `Finish Module ${mi} to unlock this module.`;
+      return `
+      <div class="mod-acc ${status} ${openModules.has(m._id) ? 'open' : ''}" data-module="${m._id}">
+        <button type="button" class="mod-head" aria-expanded="${openModules.has(m._id)}">
+          <span class="mod-num">${m.locked ? '<i class="bi bi-lock-fill"></i>' : m.complete ? '<i class="bi bi-check2"></i>' : mi + 1}</span>
+          <span class="mod-info">
+            <span class="mod-kicker">Module ${mi + 1}${m.locked ? ' · Locked' : m.complete ? ' · Completed' : done ? ' · In progress' : ''}</span>
+            <b>${escL(m.title)}</b>
+            <span class="mod-meta">${total} lesson${total === 1 ? '' : 's'} · ${done}/${total} watched${quiz}</span>
+            ${m.locked ? '' : `<span class="mod-bar"><span style="width:${pct}%"></span></span>`}
+          </span>
+          <i class="bi bi-chevron-down mod-chev"></i>
+        </button>
+        <div class="mod-body">
+          ${m.locked ? `<p class="mod-note"><i class="bi bi-lock"></i> ${lockNote}</p>` : ''}
+          ${!total ? '<p class="mod-note">No lessons in this module yet.</p>' : m.lessons.map((l, li) => `
+            <button type="button" class="les-row ${l.completed ? 'done' : ''}" data-lesson-cat="${l.contentType}" ${m.locked ? 'disabled' : `data-open-lesson="${l._id}"`}>
+              <span class="les-no">${li + 1}</span>
+              <span class="les-ic"><i class="bi bi-${m.locked ? 'lock' : iconForType(l.contentType)}"></i></span>
+              <span class="les-text"><b>${escL(l.title)}</b><small>${typeLabel(l.contentType)}${l.completed ? ' · Watched' : ''}</small></span>
+              <span class="les-state">${m.locked ? '' : l.completed ? '<i class="bi bi-check2-circle"></i><span class="lbl">Watched</span>' : '<i class="bi bi-play-circle"></i><span class="lbl">Open</span>'}</span>
+            </button>`).join('')}
+          ${m.quizRequired && !m.quizPassed && !m.locked ? '<p class="mod-note"><i class="bi bi-patch-question"></i> This module has a quiz you need to pass to complete it.</p>' : ''}
         </div>
-        <div class="grid grid-3" style="margin-bottom:30px;">
-          ${!m.lessons.length ? '<p class="muted" style="font-size:13.5px;grid-column:1/-1;">No lessons in this module yet.</p>' : m.lessons.map(l => `
-          <div class="card" data-lesson-cat="${l.contentType}" style="${m.locked ? 'opacity:0.55;' : ''}">
-            <div class="thumb" style="aspect-ratio:16/10;position:relative;overflow:hidden;background:var(--green-100);display:grid;place-items:center;">
-              <i class="bi bi-${m.locked ? 'lock-fill' : iconForType(l.contentType)}" style="font-size:34px;color:var(--green-700);"></i>
-              <span class="course-level"><i class="bi bi-${iconForType(l.contentType)}"></i> ${l.contentType === 'doc' ? 'DOCUMENT' : l.contentType.toUpperCase()}</span>
-              ${l.completed ? '<span class="course-price" style="background:var(--green-500);color:#fff;"><i class="bi bi-check2"></i> Watched</span>' : ''}
-            </div>
-            <div class="course-body">
-              <span class="course-cat">${m.title}</span>
-              <h3 style="font-size:16.5px;">${l.title}</h3>
-              ${m.locked
-                ? '<button class="btn btn-outline btn-sm btn-block" disabled><i class="bi bi-lock-fill"></i> Locked</button>'
-                : `<button class="btn btn-primary btn-sm btn-block" data-open-lesson="${l._id}"><i class="bi bi-play-fill"></i> Open Lesson</button>`}
-            </div>
-          </div>`).join('')}
-        </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
+
+    lessonGrid.querySelectorAll('.mod-head').forEach(head => head.addEventListener('click', () => {
+      const acc = head.closest('.mod-acc');
+      const id = acc.dataset.module;
+      const open = !acc.classList.contains('open');
+      acc.classList.toggle('open', open);
+      head.setAttribute('aria-expanded', String(open));
+      if (open) openModules.add(id); else openModules.delete(id);
+    }));
     lessonGrid.querySelectorAll('[data-open-lesson]').forEach(btn => btn.addEventListener('click', () => openRealLesson(btn.dataset.openLesson)));
+    applyLessonFilter();
   }
   renderLessons();
 
-  const lessonFilter = document.querySelector('#lessonTypeFilter');
-  lessonFilter?.addEventListener('change', () => {
-    const v = lessonFilter.value;
-    document.querySelectorAll('[data-lesson-cat]').forEach(card => {
-      card.style.display = (v === 'all' || card.dataset.lessonCat === v) ? '' : 'none';
+  function applyLessonFilter() {
+    const filterEl = document.querySelector('#lessonTypeFilter');
+    const v = filterEl ? filterEl.value : 'all';
+    document.querySelectorAll('#lessonsGrid [data-lesson-cat]').forEach(row => {
+      row.style.display = (v === 'all' || row.dataset.lessonCat === v) ? '' : 'none';
     });
-  });
+  }
+  document.querySelector('#lessonTypeFilter')?.addEventListener('change', applyLessonFilter);
 
+  /* ---------- Lesson reader (full screen) ---------- */
   function findLessonById(id) {
-    for (const m of realCourse.modules) {
+    for (const [mi, m] of realCourse.modules.entries()) {
       const l = m.lessons.find(x => x._id === id);
-      if (l) return { lesson: l, moduleTitle: m.title };
+      if (l) return { lesson: l, module: m, moduleIndex: mi };
     }
     return null;
+  }
+  // Every lesson the student can open right now, in course order — for Previous / Next.
+  function openableLessons() {
+    return realCourse.modules.filter(m => !m.locked).flatMap(m => m.lessons.map(l => l._id));
+  }
+
+  const reader = document.querySelector('#lessonModal');
+  const readerBody = document.querySelector('#lessonModalBody');
+  const zoomBar = document.querySelector('#lessonZoom');
+  const zoomLevelBtn = document.querySelector('#lrZoomLevel');
+  const fitBtn = document.querySelector('#lrZoomFit');
+  let currentLessonId = null;
+
+  function updateWatchedButton(lesson) {
+    const btn = document.querySelector('#markWatchedBtn');
+    btn.dataset.lessonId = lesson._id;
+    btn.classList.toggle('done', !!lesson.completed);
+    btn.innerHTML = lesson.completed
+      ? '<i class="bi bi-check2-circle"></i> <span>Watched</span>'
+      : '<i class="bi bi-check2"></i> <span>Mark as Watched</span>';
+    btn.title = lesson.completed ? 'Click to mark as not watched' : 'Mark this lesson as watched';
+  }
+  function updateNav() {
+    const list = openableLessons();
+    const i = list.indexOf(currentLessonId);
+    document.querySelector('#lrPrev').disabled = i <= 0;
+    document.querySelector('#lrNext').disabled = i < 0 || i >= list.length - 1;
+    document.querySelector('#lrPos').textContent = i >= 0 ? `${i + 1} / ${list.length}` : '';
   }
 
   function openRealLesson(lessonId) {
     const found = findLessonById(lessonId);
     if (!found) return;
-    const { lesson } = found;
+    const { lesson, module, moduleIndex } = found;
+    currentLessonId = lessonId;
     document.querySelector('#lessonModalTitle').textContent = lesson.title;
-    const body = document.querySelector('#lessonModalBody');
+    document.querySelector('#lessonModalModule').textContent = `Module ${moduleIndex + 1} · ${module.title}`;
+    updateWatchedButton(lesson);
+    updateNav();
+
     PGCC_PROTECTED_DOC.close();
+    readerBody.classList.remove('lr-doc');
+    readerBody.scrollTop = 0;
+    zoomBar.hidden = true;
+
     if (lesson.protectedDoc) {
-      // Word lesson: drawn on screen with its original formatting; the
+      // Word lesson: full-screen pages with the original formatting; the
       // student never gets the file itself.
-      body.innerHTML = '';
-      const wm = [me?.name, me?.email].filter(Boolean).join(' · ') || 'PGCC Institute';
-      PGCC_PROTECTED_DOC.open(body, lessonId, `${wm} · PGCC Institute`, { edited: !!lesson.edited });
-      const note = document.createElement('p');
-      note.className = 'muted';
-      note.style.cssText = 'font-size:12px;margin:8px 0 12px;';
-      note.innerHTML = '<i class="bi bi-shield-lock"></i> View-only course material — downloading, copying and printing are disabled.';
-      body.appendChild(note);
+      readerBody.classList.add('lr-doc');
+      zoomBar.hidden = false;
+      PGCC_PROTECTED_DOC.open(readerBody, lessonId, {
+        edited: !!lesson.edited,
+        onZoom: z => {
+          zoomLevelBtn.textContent = z.percent + '%';
+          fitBtn.classList.toggle('on', z.mode === 'fit');
+        }
+      });
     } else if (lesson.contentType === 'video' && lesson.videoUrl) {
-      body.innerHTML = `<div style="aspect-ratio:16/9;max-height:calc(100vh - 220px);background:#000;border-radius:var(--r-md);overflow:hidden;margin-bottom:16px;"><iframe width="100%" height="100%" src="${lesson.videoUrl}" allow="autoplay; encrypted-media" allowfullscreen style="border:0;"></iframe></div>`;
+      readerBody.innerHTML = `<div class="lr-video"><div class="frame"><iframe src="${escL(lesson.videoUrl)}" allow="autoplay; encrypted-media" allowfullscreen></iframe></div></div>`;
     } else if (lesson.contentType === 'text') {
-      body.innerHTML = `<div style="margin-bottom:16px;line-height:1.8;font-size:15.5px;max-width:820px;">${lesson.richTextHtml || '<p class="muted">No content has been added yet.</p>'}</div>`;
+      readerBody.innerHTML = `<div class="lr-paper">${lesson.richTextHtml || '<p class="muted">No content has been added yet.</p>'}</div>`;
     } else if (lesson.contentType === 'pdf' && lesson.fileUrl) {
-      const url = resolveUploadUrl(lesson.fileUrl);
-      body.innerHTML = `
-        <div style="margin-bottom:12px;">
-          <iframe src="${url}" style="width:100%;height:calc(100vh - 240px);min-height:400px;border:1px solid var(--line);border-radius:var(--r-md);background:#525659;"></iframe>
-        </div>
-        <div class="flex items-center justify-between" style="margin-bottom:16px;flex-wrap:wrap;gap:8px;">
-          <span class="muted" style="font-size:13px;"><i class="bi bi-file-earmark-pdf"></i> ${lesson.fileName || 'Lesson PDF'}</span>
-          <a href="${url}" target="_blank" rel="noopener" class="btn btn-outline btn-sm"><i class="bi bi-download"></i> Open / Download</a>
-        </div>`;
+      readerBody.innerHTML = `<iframe class="lr-pdf" src="${escL(resolveUploadUrl(lesson.fileUrl))}" title="${escL(lesson.title)}"></iframe>`;
     } else if (lesson.fileUrl) {
-      body.innerHTML = `<div class="text-center" style="padding:30px 0;margin-bottom:16px;background:var(--paper-2);border-radius:var(--r-md);">
-        <i class="bi bi-file-earmark-arrow-down" style="font-size:38px;color:var(--green-700);"></i>
-        <p style="margin:12px 0;">${lesson.fileName || 'Download file'}</p>
-        <p class="muted" style="font-size:12.5px;margin-bottom:12px;">${lesson.contentType === 'zip' ? 'ZIP archive' : 'Presentation file'} — opens outside the browser, so it downloads instead of previewing here.</p>
-        <a href="${resolveUploadUrl(lesson.fileUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><i class="bi bi-download"></i> Download</a>
+      readerBody.innerHTML = `<div class="lr-file">
+        <i class="bi bi-file-earmark-arrow-down" style="font-size:40px;color:var(--green-700);"></i>
+        <p style="margin:12px 0 4px;font-weight:700;">${escL(lesson.fileName || 'Lesson file')}</p>
+        <p class="muted" style="font-size:13px;margin-bottom:16px;">${lesson.contentType === 'zip' ? 'ZIP archive' : 'Presentation file'} — this type of file opens outside the browser.</p>
+        <a href="${escL(resolveUploadUrl(lesson.fileUrl))}" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><i class="bi bi-download"></i> Download</a>
       </div>`;
     } else {
-      body.innerHTML = `<p class="muted" style="margin-bottom:16px;">No content has been added to this lesson yet.</p>`;
+      readerBody.innerHTML = `<div class="lr-file"><p class="muted" style="margin:0;">No content has been added to this lesson yet.</p></div>`;
     }
-    const markBtn = document.querySelector('#markWatchedBtn');
-    markBtn.dataset.lessonId = lessonId;
-    markBtn.innerHTML = lesson.completed ? '<i class="bi bi-arrow-counterclockwise"></i> Mark as Not Watched' : '<i class="bi bi-check2"></i> Mark as Watched';
-    document.querySelector('#lessonModal').classList.add('open');
+
+    reader.classList.add('open');
+    document.body.classList.add('lr-open');
   }
 
-  // Whenever the lesson window closes (X button, overlay, or after marking
-  // watched), remove the Word document and its protections.
-  const lessonModalEl = document.querySelector('#lessonModal');
-  if (lessonModalEl) {
+  // Zoom controls (Word lessons)
+  document.querySelector('#lrZoomIn')?.addEventListener('click', () => PGCC_PROTECTED_DOC.zoomIn());
+  document.querySelector('#lrZoomOut')?.addEventListener('click', () => PGCC_PROTECTED_DOC.zoomOut());
+  zoomLevelBtn?.addEventListener('click', () => PGCC_PROTECTED_DOC.setZoom('auto'));
+  fitBtn?.addEventListener('click', () => PGCC_PROTECTED_DOC.setZoom(fitBtn.classList.contains('on') ? 'auto' : 'fit'));
+
+  // Previous / next lesson
+  function step(delta) {
+    const list = openableLessons();
+    const i = list.indexOf(currentLessonId);
+    const target = list[i + delta];
+    if (target) openRealLesson(target);
+  }
+  document.querySelector('#lrPrev')?.addEventListener('click', () => step(-1));
+  document.querySelector('#lrNext')?.addEventListener('click', () => step(1));
+  document.addEventListener('keydown', e => {
+    if (!reader?.classList.contains('open')) return;
+    if (e.key === 'Escape') reader.classList.remove('open');
+  });
+
+  // Whenever the reader closes (back button, Esc), remove the Word document
+  // and its protections, and give the page its scrollbar back.
+  if (reader) {
     new MutationObserver(() => {
-      if (!lessonModalEl.classList.contains('open')) PGCC_PROTECTED_DOC.close();
-    }).observe(lessonModalEl, { attributes: true, attributeFilter: ['class'] });
+      if (!reader.classList.contains('open')) {
+        PGCC_PROTECTED_DOC.close();
+        readerBody.innerHTML = '';
+        document.body.classList.remove('lr-open');
+        currentLessonId = null;
+      }
+    }).observe(reader, { attributes: true, attributeFilter: ['class'] });
   }
 
   document.querySelector('#markWatchedBtn')?.addEventListener('click', async function () {
     const lessonId = this.dataset.lessonId;
-    if (!lessonId || !realCourse) { document.querySelector('#lessonModal').classList.remove('open'); return; }
+    if (!lessonId || !realCourse) { reader.classList.remove('open'); return; }
+    this.disabled = true;
     try {
       await PGCC_AUTH.apiFetch(`/student/lessons/${lessonId}/complete`, { method: 'POST' });
       // Module completion and locking are computed server-side — refetch both
@@ -348,11 +428,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.querySelector('#welcomeProgressLabel').textContent = me.progress + '% complete';
       PGCC_UI.animateVinesOnLoad();
 
-      PGCC_UI.toast('Lesson status updated', 'bi-check2-circle');
-      document.querySelector('#lessonModal').classList.remove('open');
+      // Stay in the reader: update the button and Previous/Next (finishing a
+      // module can unlock the next one).
+      const found = findLessonById(lessonId);
+      if (found) { updateWatchedButton(found.lesson); updateNav(); }
+      PGCC_UI.toast(found?.lesson.completed ? 'Marked as watched' : 'Marked as not watched', 'bi-check2-circle');
     } catch (err) {
       PGCC_UI.toast('Could not update: ' + err.message, 'bi-exclamation-triangle');
     }
+    this.disabled = false;
   });
 
   /* ---------- Assignments (real: admin-created coursework, one submission each) ---------- */
