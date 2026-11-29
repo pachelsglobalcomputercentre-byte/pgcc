@@ -7,7 +7,8 @@ const lessonSchema = new mongoose.Schema({
   richTextHtml: { type: String, default: '' }, // for 'text' lessons, written with the rich text editor
   videoUrl: { type: String, default: '' },      // YouTube embed link, for 'video' lessons
   fileUrl: { type: String, default: '' },       // Cloudinary URL (or /uploads path locally), for pdf/doc/zip/ppt lessons
-  fileName: { type: String, default: '' }
+  fileName: { type: String, default: '' },
+  processedAt: { type: Date, default: null }  // set when an admin has edited the processed Word pages (see LessonContent)
 }, { _id: true });
 
 const quizQuestionSchema = new mongoose.Schema({

@@ -282,7 +282,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // student never gets the file itself.
       body.innerHTML = '';
       const wm = [me?.name, me?.email].filter(Boolean).join(' · ') || 'PGCC Institute';
-      PGCC_PROTECTED_DOC.open(body, lessonId, `${wm} · PGCC Institute`);
+      PGCC_PROTECTED_DOC.open(body, lessonId, `${wm} · PGCC Institute`, { edited: !!lesson.edited });
       const note = document.createElement('p');
       note.className = 'muted';
       note.style.cssText = 'font-size:12px;margin:8px 0 12px;';

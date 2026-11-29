@@ -769,8 +769,8 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         ${m.lessons.length ? m.lessons.map(l => `
           <div class="list-row"><div class="ic" style="background:var(--green-100);color:var(--green-700);"><i class="bi bi-${iconForType(l.contentType)}"></i></div>
-          <div class="body"><b>${l.title}</b><span>${l.contentType}</span></div>
-          <div class="row-actions"><button class="icon-btn" data-edit-lesson="${m._id}|${l._id}"><i class="bi bi-pencil"></i></button><button class="icon-btn" data-delete-lesson="${m._id}|${l._id}"><i class="bi bi-trash3"></i></button></div></div>`).join('')
+          <div class="body"><b>${l.title}</b><span>${isWordLessonClient(l) ? 'Word document' : l.contentType}${l.processedAt ? ' · <span class="pill pill-sky" style="font-size:10.5px;padding:2px 8px;"><i class="bi bi-pencil-square"></i> edited</span>' : ''}</span></div>
+          <div class="row-actions">${isWordLessonClient(l) ? `<button class="btn btn-outline btn-sm" data-doc-lesson="${m._id}|${l._id}" title="See it as students do, and edit the content"><i class="bi bi-eye"></i> Preview &amp; Edit</button>` : ''}<button class="icon-btn" data-edit-lesson="${m._id}|${l._id}" title="Lesson settings / replace file"><i class="bi bi-pencil"></i></button><button class="icon-btn" data-delete-lesson="${m._id}|${l._id}"><i class="bi bi-trash3"></i></button></div></div>`).join('')
           : '<p class="muted" style="font-size:13px;">No lessons in this module yet.</p>'}
       </div>`).join('');
 
@@ -778,6 +778,19 @@ document.addEventListener('DOMContentLoaded', () => {
     host.querySelectorAll('[data-edit-lesson]').forEach(btn => btn.addEventListener('click', () => {
       const [moduleId, lessonId] = btn.dataset.editLesson.split('|');
       openLessonEditor(moduleId, lessonId);
+    }));
+    host.querySelectorAll('[data-doc-lesson]').forEach(btn => btn.addEventListener('click', () => {
+      const [moduleId, lessonId] = btn.dataset.docLesson.split('|');
+      const lesson = course.modules.find(x => x._id === moduleId)?.lessons.find(x => x._id === lessonId);
+      if (!lesson) return;
+      PGCC_DOC_EDITOR.open({
+        courseId: currentEditingCourseId, moduleId, lesson,
+        onSaved: (updated) => {
+          if (!updated) return;
+          liveCourses = (liveCourses || []).map(c => c._id === updated._id ? updated : c);
+          renderModules(updated); renderCourseStatusBanner(updated); loadCourses();
+        }
+      });
     }));
     host.querySelectorAll('[data-edit-module]').forEach(btn => btn.addEventListener('click', () => openModuleEditor(btn.dataset.editModule)));
     host.querySelectorAll('[data-quiz-module]').forEach(btn => btn.addEventListener('click', () => openModuleQuiz(btn.dataset.quizModule)));
@@ -795,6 +808,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function iconForType(t) {
     return { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', doc: 'file-earmark-word', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' }[t] || 'file-text';
+  }
+  // Same rule as the server: a "doc" lesson, or any lesson whose file is a .docx.
+  function isWordLessonClient(l) {
+    return !!l.fileUrl && (l.contentType === 'doc' || /\.docx(?:$|\?)/i.test(l.fileName || '') || /\.docx(?:$|\?)/i.test(l.fileUrl || ''));
   }
 
   /* ---------- Add / Edit Module (title + drip unlock week) ---------- */
@@ -967,7 +984,7 @@ document.addEventListener('DOMContentLoaded', () => {
       toggleLessonTypeFields(lesson.contentType);
       if (lesson.contentType === 'text') lessonQuill.root.innerHTML = lesson.richTextHtml || '';
       if (lesson.contentType === 'video') document.querySelector('#lessonVideoInput').value = lesson.videoUrl || '';
-      if (lesson.fileName) document.querySelector('#lessonFileHint').textContent = `Current file: ${lesson.fileName}`;
+      if (lesson.fileName) document.querySelector('#lessonFileHint').textContent = `Current file: ${lesson.fileName}${lesson.processedAt ? ' — this lesson has been edited; uploading a new file replaces the edited version' : ''}`;
     }
     document.querySelector('#lessonEditorModal').classList.add('open');
   }

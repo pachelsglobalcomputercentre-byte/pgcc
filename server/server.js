@@ -45,6 +45,9 @@ app.use('/api', rateLimit({
   legacyHeaders: false
 }));
 
+// Edited Word lessons are sent as HTML with embedded images, so that one
+// route accepts a much larger body than the default 100kb.
+app.use(/^\/api\/courses\/[^/]+\/modules\/[^/]+\/lessons\/[^/]+\/content$/, express.json({ limit: '15mb' }));
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 

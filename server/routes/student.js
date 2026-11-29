@@ -13,6 +13,7 @@ const AssignmentSubmission = require('../models/AssignmentSubmission');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { isWordLesson, readLessonFile } = require('../utils/lessonFiles');
+const LessonContent = require('../models/LessonContent');
 
 const router = express.Router();
 
@@ -170,6 +171,8 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
       if (isWordLesson(l)) {
         l.contentType = 'doc';
         l.protectedDoc = true;
+        l.edited = !!l.processedAt; // admin-edited pages replace the original file
+        delete l.processedAt;
         delete l.fileUrl;
         delete l.fileName;
       }
@@ -187,22 +190,40 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
    published course containing the lesson, and an unlocked module. The
    response is never cached and has no filename, and since it needs the
    login token in a header, pasting the address in a browser gets nothing. */
-router.get('/lessons/:lessonId/document', requireAuth, requireRole('student'), async (req, res) => {
+/** The Word lesson this student may view right now, or sends the error. */
+async function accessibleWordLesson(req, res) {
   const user = await User.findById(req.user.uid);
   const app = user && await Application.findById(user.applicationId);
-  if (!app) return res.status(404).json({ error: 'No enrollment found.' });
+  if (!app) { res.status(404).json({ error: 'No enrollment found.' }); return null; }
 
   const course = await Course.findOne({ title: app.course, status: 'published' });
-  if (!course) return res.status(404).json({ error: 'Course not found.' });
+  if (!course) { res.status(404).json({ error: 'Course not found.' }); return null; }
 
   const owningModule = course.modules.find(m => m.lessons.some(l => String(l._id) === req.params.lessonId));
-  if (!owningModule) return res.status(404).json({ error: 'Lesson not found.' });
+  if (!owningModule) { res.status(404).json({ error: 'Lesson not found.' }); return null; }
   const lesson = owningModule.lessons.find(l => String(l._id) === req.params.lessonId);
-  if (!isWordLesson(lesson)) return res.status(404).json({ error: 'This lesson has no document.' });
+  if (!isWordLesson(lesson)) { res.status(404).json({ error: 'This lesson has no document.' }); return null; }
 
   const { moduleStates } = await computeModuleProgress(course, app);
   const state = moduleStates.find(s => s.moduleId === String(owningModule._id));
-  if (state.locked) return res.status(403).json({ error: 'This module is still locked.' });
+  if (state.locked) { res.status(403).json({ error: 'This module is still locked.' }); return null; }
+  return lesson;
+}
+
+/* GET /api/student/lessons/:lessonId/content — the admin-edited pages of a
+   Word lesson (HTML + styles), same access rules as /document. */
+router.get('/lessons/:lessonId/content', requireAuth, requireRole('student'), async (req, res) => {
+  const lesson = await accessibleWordLesson(req, res);
+  if (!lesson) return;
+  const content = lesson.processedAt ? await LessonContent.findOne({ lessonId: lesson._id }) : null;
+  if (!content) return res.status(404).json({ error: 'This lesson has no edited version.' });
+  res.set({ 'Cache-Control': 'no-store, private, max-age=0', 'Pragma': 'no-cache' });
+  res.json({ html: content.html, css: content.css });
+});
+
+router.get('/lessons/:lessonId/document', requireAuth, requireRole('student'), async (req, res) => {
+  const lesson = await accessibleWordLesson(req, res);
+  if (!lesson) return;
 
   let bytes;
   try {

@@ -3,7 +3,8 @@ const Course = require('../models/Course');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const jwt = require('jsonwebtoken');
 const upload = require('../middleware/upload');
-const { DOCX_MIME, isDocxName, stripPrivateCourseContent } = require('../utils/lessonFiles');
+const LessonContent = require('../models/LessonContent');
+const { DOCX_MIME, isDocxName, isWordLesson, readLessonFile, stripPrivateCourseContent, sanitizeLessonHtml, sanitizeLessonCss, MAX_CONTENT_BYTES } = require('../utils/lessonFiles');
 
 const router = express.Router();
 
@@ -206,7 +207,11 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole(
   if (b.contentType) lesson.contentType = b.contentType;
   if (b.richTextHtml !== undefined) lesson.richTextHtml = b.richTextHtml;
   if (b.videoUrl !== undefined) lesson.videoUrl = b.videoUrl;
-  if (req.file) { lesson.fileUrl = req.file.url; lesson.fileName = req.file.originalname; }
+  if (req.file) {
+    lesson.fileUrl = req.file.url; lesson.fileName = req.file.originalname;
+    // A new file replaces the old one, so any edited version of the old file is dropped.
+    if (lesson.processedAt) { await LessonContent.deleteOne({ lessonId: lesson._id }); lesson.processedAt = null; }
+  }
   if (lesson.contentType === 'doc' && lesson.fileUrl && !isDocxName(lesson.fileName) && !isDocxName(lesson.fileUrl)) {
     return res.status(400).json({ error: 'This lesson\'s current file is not a .docx — upload a .docx file to make it a Word lesson.' });
   }
@@ -222,9 +227,80 @@ router.delete('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRo
   const mod = course.modules.id(req.params.moduleId);
   if (!mod) return res.status(404).json({ error: 'Module not found.' });
   mod.lessons.id(req.params.lessonId)?.deleteOne();
+  await LessonContent.deleteOne({ lessonId: req.params.lessonId }).catch(() => {});
   course.status = 'draft';
   await course.save();
   res.json(course);
+});
+
+/* ---------- Admin: preview & edit processed Word lessons ---------- */
+async function findWordLesson(req, res) {
+  const course = await Course.findById(req.params.id);
+  if (!course) { res.status(404).json({ error: 'Course not found.' }); return null; }
+  const mod = course.modules.id(req.params.moduleId);
+  const lesson = mod?.lessons.id(req.params.lessonId);
+  if (!lesson) { res.status(404).json({ error: 'Lesson not found.' }); return null; }
+  if (!isWordLesson(lesson)) { res.status(400).json({ error: 'This lesson is not a Word document.' }); return null; }
+  return { course, lesson };
+}
+
+/* GET .../document — the original .docx bytes, for the admin preview/editor */
+router.get('/:id/modules/:moduleId/lessons/:lessonId/document', requireAuth, requireRole('admin'), async (req, res) => {
+  const found = await findWordLesson(req, res);
+  if (!found) return;
+  try {
+    const bytes = await readLessonFile(found.lesson.fileUrl);
+    res.set({ 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store, private' });
+    res.send(bytes);
+  } catch (err) {
+    console.error('Could not read lesson document:', err.message);
+    res.status(502).json({ error: 'The original Word file could not be loaded — it may need to be uploaded again.' });
+  }
+});
+
+/* GET .../content — the edited version, if there is one */
+router.get('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireRole('admin'), async (req, res) => {
+  const found = await findWordLesson(req, res);
+  if (!found) return;
+  const content = await LessonContent.findOne({ lessonId: found.lesson._id });
+  if (!content) return res.json({ edited: false });
+  res.set('Cache-Control', 'no-store, private');
+  res.json({ edited: true, html: content.html, css: content.css, updatedAt: content.updatedAt, updatedByName: content.updatedByName });
+});
+
+/* PUT .../content — save the admin's edited version (what students will see) */
+router.put('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireRole('admin'), async (req, res) => {
+  const found = await findWordLesson(req, res);
+  if (!found) return;
+  const { course, lesson } = found;
+  const rawHtml = String(req.body?.html || '');
+  if (!rawHtml.trim()) return res.status(400).json({ error: 'There is no content to save.' });
+  const html = sanitizeLessonHtml(rawHtml);
+  const css = sanitizeLessonCss(req.body?.css);
+  if (Buffer.byteLength(html) + Buffer.byteLength(css) > MAX_CONTENT_BYTES) {
+    return res.status(413).json({ error: 'This document is too large to save (12MB max). Try smaller images.' });
+  }
+  const content = await LessonContent.findOneAndUpdate(
+    { lessonId: lesson._id },
+    { courseId: course._id, lessonId: lesson._id, html, css, sourceFileUrl: lesson.fileUrl, updatedByName: req.user.name, updatedAt: new Date() },
+    { upsert: true, new: true }
+  );
+  lesson.processedAt = content.updatedAt;
+  course.status = 'draft'; // same approval workflow as every other course edit
+  await course.save();
+  res.json({ success: true, updatedAt: content.updatedAt, course });
+});
+
+/* DELETE .../content — discard edits; students see the original Word file again */
+router.delete('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireRole('admin'), async (req, res) => {
+  const found = await findWordLesson(req, res);
+  if (!found) return;
+  const { course, lesson } = found;
+  await LessonContent.deleteOne({ lessonId: lesson._id });
+  lesson.processedAt = null;
+  course.status = 'draft';
+  await course.save();
+  res.json({ success: true, course });
 });
 
 module.exports = router;

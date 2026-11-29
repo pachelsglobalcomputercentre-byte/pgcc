@@ -148,13 +148,67 @@ const PGCC_PROTECTED_DOC = (() => {
     };
   }
 
+  /* ---------- drawing (shared with the admin editor) ---------- */
+  const RENDER_OPTIONS = {
+    className: 'docx',
+    inWrapper: true,
+    breakPages: true,
+    ignoreWidth: false,
+    ignoreHeight: false,
+    ignoreFonts: false,           // keep the document's own (and embedded) fonts
+    renderHeaders: true,
+    renderFooters: true,
+    renderFootnotes: true,
+    renderEndnotes: true,
+    useBase64URL: true,           // images stay inside the page, no separate file links
+    experimental: true            // tab stops etc. for closer layout
+  };
+
+  /** Draws .docx bytes. Returns { body, styles } elements (not yet in the page). */
+  async function renderDocx(bytes) {
+    if (typeof docx === 'undefined' || typeof JSZip === 'undefined') throw new Error('The document viewer did not load. Check your connection and refresh the page.');
+    const body = document.createElement('div');
+    const styles = document.createElement('div');
+    await docx.renderAsync(bytes, body, styles, RENDER_OPTIONS);
+    addFontFallbacks(body, styles);
+    return { body, styles };
+  }
+
+  /** Rebuilds saved (admin-edited) pages. html is sanitised by the server;
+      css goes in through textContent so it can never become markup. */
+  function buildFromSaved({ html, css }) {
+    const body = document.createElement('div');
+    const styles = document.createElement('div');
+    const st = document.createElement('style');
+    st.textContent = css || '';
+    styles.appendChild(st);
+    body.innerHTML = html || '';
+    addFontFallbacks(body, styles);
+    return { body, styles };
+  }
+
+  async function fetchOrThrow(url, asJson) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${PGCC_AUTH.token()}` }, cache: 'no-store' });
+    if (res.status === 401) { PGCC_AUTH.logout(); throw new Error('Session expired — please log in again.'); }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || 'The lesson document could not be loaded.');
+    }
+    return asJson ? res.json() : res.arrayBuffer();
+  }
+
+  function statusHTML(icon, text, isError) {
+    return `<div class="pgcc-doc-status"><i class="bi ${icon}" style="font-size:26px;${isError ? 'color:var(--coral,#c0392b);' : ''}"></i><p style="margin-top:10px;">${String(text).replace(/</g, '&lt;')}</p></div>`;
+  }
+
   /**
-   * Fetches and draws a Word lesson into `host`.
+   * Fetches and draws a Word lesson into `host` for a student.
    * @param {HTMLElement} host   where to draw
    * @param {string} lessonId
    * @param {string} watermark   e.g. "Ada Lovelace · ada@pgcc.edu.ng"
+   * @param {{edited?: boolean}} opts  edited = show the admin-edited pages
    */
-  async function open(host, lessonId, watermark) {
+  async function open(host, lessonId, watermark, opts = {}) {
     close();
     ensureStyles();
 
@@ -162,7 +216,7 @@ const PGCC_PROTECTED_DOC = (() => {
     shell.className = 'pgcc-doc-shell';
     shell.style.height = 'calc(100vh - 210px)';
     shell.style.minHeight = '420px';
-    shell.innerHTML = '<div class="pgcc-doc-status"><i class="bi bi-arrow-repeat" style="font-size:26px;"></i><p style="margin-top:10px;">Loading lesson document…</p></div>';
+    shell.innerHTML = statusHTML('bi-arrow-repeat', 'Loading lesson document…');
     host.innerHTML = '';
     host.appendChild(shell);
 
@@ -171,50 +225,28 @@ const PGCC_PROTECTED_DOC = (() => {
     const mine = active;
 
     try {
-      if (typeof docx === 'undefined' || typeof JSZip === 'undefined') throw new Error('The document viewer did not load. Check your connection and refresh the page.');
-
-      const res = await fetch(`${API_BASE_URL}/student/lessons/${encodeURIComponent(lessonId)}/document`, {
-        headers: { Authorization: `Bearer ${PGCC_AUTH.token()}` },
-        cache: 'no-store'
-      });
-      if (res.status === 401) { PGCC_AUTH.logout(); return; }
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        throw new Error(j.error || 'The lesson document could not be loaded.');
+      const base = `${API_BASE_URL}/student/lessons/${encodeURIComponent(lessonId)}`;
+      let drawn;
+      if (opts.edited) {
+        drawn = buildFromSaved(await fetchOrThrow(`${base}/content`, true));
+      } else {
+        let bytes = await fetchOrThrow(`${base}/document`, false);
+        if (active !== mine) return; // closed while loading
+        drawn = await renderDocx(bytes);
+        bytes = null; // drop our copy of the file
       }
-      let bytes = await res.arrayBuffer();
-      if (active !== mine) return; // closed while loading
-
-      const body = document.createElement('div');
-      const styles = document.createElement('div');
-      await docx.renderAsync(bytes, body, styles, {
-        className: 'docx',
-        inWrapper: true,
-        breakPages: true,
-        ignoreWidth: false,
-        ignoreHeight: false,
-        ignoreFonts: false,           // keep the document's own (and embedded) fonts
-        renderHeaders: true,
-        renderFooters: true,
-        renderFootnotes: true,
-        renderEndnotes: true,
-        useBase64URL: true,           // images stay inside the page, no separate file links
-        experimental: true            // tab stops etc. for closer layout
-      });
-      bytes = null; // drop our copy of the file
       if (active !== mine) return;
 
-      addFontFallbacks(body, styles);
       shell.innerHTML = '';
-      shell.appendChild(styles);
-      shell.appendChild(body);
+      shell.appendChild(drawn.styles);
+      shell.appendChild(drawn.body);
       shell.appendChild(watermarkLayer(watermark));
       // Fonts load asynchronously; re-fit once they're in.
       fitToWidth(shell);
       document.fonts?.ready?.then(() => { if (active === mine) fitToWidth(shell); });
     } catch (err) {
       if (active !== mine) return;
-      shell.innerHTML = `<div class="pgcc-doc-status"><i class="bi bi-exclamation-triangle" style="font-size:26px;color:var(--coral,#c0392b);"></i><p style="margin-top:10px;">${String(err.message).replace(/</g, '&lt;')}</p></div>`;
+      shell.innerHTML = statusHTML('bi-exclamation-triangle', err.message, true);
     }
   }
 
@@ -226,5 +258,5 @@ const PGCC_PROTECTED_DOC = (() => {
     active = null;
   }
 
-  return { open, close };
+  return { open, close, tools: { ensureStyles, renderDocx, buildFromSaved, fetchOrThrow, statusHTML, fitToWidth, addFontFallbacks } };
 })();
