@@ -11,7 +11,8 @@ const assignmentSubmissionSchema = new mongoose.Schema({
   status: { type: String, enum: ['submitted', 'graded'], default: 'submitted' },
   score: { type: Number, default: null },
   feedback: { type: String, default: '' },
-  gradedAt: { type: Date }
+  gradedAt: { type: Date },
+  gradedByName: { type: String, default: '' }
 });
 
 // A student can only have one submission per assignment — resubmitting

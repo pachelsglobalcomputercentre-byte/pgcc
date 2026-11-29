@@ -479,3 +479,39 @@ body.lr-open { overflow: hidden; }
 /* Quiz row inside a module */
 .les-row.quiz-row .les-ic { background: #fff4dc; color: var(--amber-ink, #8a5a00); }
 .les-row.quiz-row.done .les-ic { background: var(--green-100); color: var(--green-700); }
+
+/* =========================================================
+   MESSAGES — phone layout (list, then the open chat)
+   ========================================================= */
+.chat-head .chat-back { display: none; }
+@media (max-width: 860px) {
+  .chat-shell .chat-main { min-height: 70vh; }
+  .chat-shell:not(.chat-open) .chat-main { display: none; }
+  .chat-shell.chat-open .chat-list-col { display: none; }
+  .chat-head .chat-back { display: inline-grid; }
+}
+
+/* =========================================================
+   TUTOR PORTAL
+   ========================================================= */
+.t-banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-md); margin-bottom: 16px; font-size: 13.5px; }
+.t-banner.live { background: var(--green-100); color: var(--green-700); }
+.t-banner.draft { background: #fdf1dc; color: var(--amber-ink, #8a5a00); }
+.t-banner i { font-size: 18px; margin-top: 1px; }
+.t-module { background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; margin-bottom: 12px; }
+.t-module-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.t-q { background: var(--paper-2); border-radius: var(--r-md); padding: 14px; margin-bottom: 12px; }
+.t-q .opt { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.t-q .opt input[type=text] { flex: 1; }
+.t-q .opt label { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.att-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.att-toggle button { border: none; background: #fff; padding: 6px 14px; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); cursor: pointer; }
+.att-toggle button.on-present { background: var(--green-500); color: #fff; }
+.att-toggle button.on-absent { background: #d9534f; color: #fff; }
+.t-mini-bar { height: 6px; background: var(--paper-2); border-radius: 99px; overflow: hidden; min-width: 90px; }
+.t-mini-bar span { display: block; height: 100%; background: var(--green-500); }
+.t-report { background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; margin-bottom: 16px; }
+.t-report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+.t-report-grid div { background: var(--paper-2); border-radius: var(--r-md); padding: 12px; }
+.t-report-grid b { display: block; font-size: 20px; color: var(--ink-forest); }
+.t-report-grid span { font-size: 12px; color: var(--ink-soft); }

@@ -43,6 +43,7 @@ const courseSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   modules: [moduleSchema],
   status: { type: String, enum: ['draft', 'published'], default: 'draft' }, // any create/edit reverts to draft until admin approves
+  lastEditedBy: { name: String, role: String, at: Date }, // who made the change now waiting for approval
   moduleWeight: { type: Number, default: 40 }, // % of overall grade from module completion
   examWeight: { type: Number, default: 60 },   // % of overall grade from final exam score
   createdAt: { type: Date, default: Date.now },

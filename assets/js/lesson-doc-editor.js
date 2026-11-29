@@ -227,8 +227,11 @@ const PGCC_DOC_EDITOR = (() => {
       state.dirty = false;
       state.edited = true; state.editedAt = result.updatedAt; state.editedBy = PGCC_AUTH.session()?.name;
       renderStatus();
-      $('#docEdHint').textContent = 'Saved. The course is now a draft — click "Approve & Publish" on the course so students see the change.';
-      PGCC_UI.toast('Lesson saved — publish the course to show students', 'bi-check2-circle');
+      const isAdmin = PGCC_UI.role === 'admin';
+      $('#docEdHint').textContent = isAdmin
+        ? 'Saved. The course is now a draft — click "Approve & Publish" on the course so students see the change.'
+        : 'Saved. Students will see the change once the admin approves it.';
+      PGCC_UI.toast(isAdmin ? 'Lesson saved — publish the course to show students' : 'Lesson saved — waiting for admin approval', 'bi-check2-circle');
       state.onSaved?.(result.course);
       btn.innerHTML = original;
     } catch (err) {
@@ -243,7 +246,7 @@ const PGCC_DOC_EDITOR = (() => {
       const result = await PGCC_AUTH.apiFetch(`/courses/${state.courseId}/modules/${state.moduleId}/lessons/${state.lesson._id}/content`, { method: 'DELETE' });
       state.dirty = false;
       $('#docEdSave').disabled = true;
-      PGCC_UI.toast('Reverted to the original Word file — publish the course to show students', 'bi-arrow-counterclockwise');
+      PGCC_UI.toast(PGCC_UI.role === 'admin' ? 'Reverted to the original Word file — publish the course to show students' : 'Reverted to the original Word file — waiting for admin approval', 'bi-arrow-counterclockwise');
       state.onSaved?.(result.course);
       await load();
     } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }

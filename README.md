@@ -40,11 +40,13 @@ admissions, login/2FA, payments, courses & lessons (with drip-scheduled
 modules and per-module quizzes), exams (module-gated, one attempt),
 assignments (post, submit, grade), attendance, notifications/broadcast,
 Contact-page messages (saved, emailed to the school, answered from Admin → Contact Messages),
+the Tutor (instructor) Portal (admin assigns courses; tutors manage students, attendance, assignments, grading, progress, reports, and propose lesson/CBT-exam changes that the admin approves),
+tutor ↔ student messaging,
 Careers & IT placement (admin posts job / IT-SIWES openings; applicants on the home page upload passport, CV and letter — saved, emailed to the school with attachments, reviewed in Admin → Careers & IT),
 Online vs. Physical training separation, and admin analytics.
 
 **Still mocked (reads from `assets/js/data.js`):** a few lower-priority
-dashboard sections — messages, the AI tutor demo, and certificates — are
+dashboard sections — the AI tutor demo and certificates — are
 still placeholders. Everything else follows the same pattern already
 proven elsewhere: moving each one to a real database is incremental work,
 not a redesign.

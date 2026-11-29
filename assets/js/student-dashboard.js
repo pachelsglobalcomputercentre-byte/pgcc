@@ -925,8 +925,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       : `<div class="empty-state"><div class="ic"><i class="bi bi-calendar3-week"></i></div><h4>No attendance recorded yet</h4><p class="muted">Your instructor hasn't marked attendance for any classes yet.</p></div>`;
   }
 
-  /* ---------- Messages (unchanged — outside this round's scope) ---------- */
-  initChat('#chatList', '#chatMain', D.conversations);
+  /* ---------- Messages: real chat with the course tutor(s) ---------- */
+  if (me) {
+    PGCC_CHAT.init({
+      listSel: '#chatList', mainSel: '#chatMain', sectionId: 'messages', badgeSel: '#studentMsgUnread',
+      role: 'student', emptyText: 'Your course tutor appears here once the school assigns one to your course.', contactLabel: 'Your tutors'
+    });
+  }
 
   /* ---------- AI Tutor (unchanged — outside this round's scope) ---------- */
   initAITutor();
@@ -1051,50 +1056,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   /* ---------------- helpers ---------------- */
   function emptyRow(msg) { return `<p class="muted" style="padding:10px 0;margin:0;font-size:13.5px;">${msg}</p>`; }
 
-
-  function initChat(listSel, mainSel, conversations) {
-    const listHost = document.querySelector(listSel);
-    const mainHost = document.querySelector(mainSel);
-    if (!listHost || !mainHost) return;
-    let active = 0;
-
-    function renderList() {
-      listHost.innerHTML = conversations.map((c, i) => `
-        <div class="chat-item ${i === active ? 'active' : ''}" data-i="${i}">
-          <img src="${c.avatar}" onerror="${ONERR}" alt="">
-          <div class="body"><b>${c.name}</b><span>${c.last}</span></div>
-          <div style="text-align:right;"><div class="time">${c.time}</div>${c.unread ? `<span class="pill pill-green" style="margin-top:4px;">${c.unread}</span>` : ''}</div>
-        </div>`).join('');
-      listHost.querySelectorAll('.chat-item').forEach(item => item.addEventListener('click', () => {
-        active = parseInt(item.dataset.i);
-        conversations[active].unread = 0;
-        renderList(); renderMain();
-      }));
-    }
-    function renderMain() {
-      const c = conversations[active];
-      mainHost.innerHTML = `
-        <div class="chat-head">
-          <img src="${c.avatar}" onerror="${ONERR}" alt="">
-          <div><b style="display:block;font-size:14px;">${c.name}</b><span class="muted" style="font-size:12px;">${c.role}</span></div>
-          <button class="icon-btn hide-mobile-btn" id="backToList" style="margin-left:auto;display:none;"><i class="bi bi-arrow-left"></i></button>
-        </div>
-        <div class="chat-body" id="chatBody">${c.messages.map(m => `<div class="msg ${m.from === 'me' ? 'out' : 'in'}">${m.text}</div>`).join('')}</div>
-        <form class="chat-input" id="chatForm"><input type="text" placeholder="Type a message…" required><button type="submit"><i class="bi bi-send"></i></button></form>`;
-      const body = mainHost.querySelector('#chatBody');
-      body.scrollTop = body.scrollHeight;
-      mainHost.querySelector('#chatForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const input = e.target.querySelector('input');
-        if (!input.value.trim()) return;
-        c.messages.push({ from: 'me', text: input.value.trim() });
-        c.last = input.value.trim(); c.time = 'Now';
-        input.value = '';
-        renderMain(); renderList();
-      });
-    }
-    renderList(); renderMain();
-  }
 
   function initAITutor() {
     const body = document.querySelector('#aiTutorBody');

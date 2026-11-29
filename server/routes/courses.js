@@ -1,10 +1,21 @@
 const express = require('express');
 const Course = require('../models/Course');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireCourseStaff, canManageCourse, editorStamp } = require('../utils/staff');
 const jwt = require('jsonwebtoken');
 const upload = require('../middleware/upload');
 const LessonContent = require('../models/LessonContent');
 const { DOCX_MIME, isDocxName, isWordLesson, readLessonFile, stripPrivateCourseContent, sanitizeLessonHtml, sanitizeLessonCss, MAX_CONTENT_BYTES } = require('../utils/lessonFiles');
+
+// Lesson text and video links are shown inside students' pages, so they are
+// cleaned on the way in: no scripts in text, and only https video links
+// (a javascript: link in a video frame would run code in the student's browser).
+const cleanLessonText = html => sanitizeLessonHtml(html || '');
+function cleanVideoUrl(url) {
+  const u = String(url || '').trim();
+  if (!u) return '';
+  return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : null;
+}
 
 const router = express.Router();
 
@@ -18,11 +29,14 @@ router.get('/', async (req, res) => {
   res.json(courses.map(c => stripPrivateCourseContent(c.toObject())));
 });
 
-function isAdminRequest(req) {
+/** Logged-in admin, or the tutor assigned to this course (full content incl. quiz answers). */
+async function isStaffRequest(req, courseTitle) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return false;
-  try { return jwt.verify(header.slice(7), process.env.JWT_SECRET).role === 'admin'; }
+  let user;
+  try { user = jwt.verify(header.slice(7), process.env.JWT_SECRET); }
   catch { return false; }
+  return canManageCourse(user, courseTitle);
 }
 
 /* ---------- Admin: every course regardless of status, with a clear badge in the UI ---------- */
@@ -34,7 +48,7 @@ router.get('/admin/all', requireAuth, requireRole('admin'), async (req, res) => 
 router.get('/:id', async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
-  if (isAdminRequest(req)) return res.json(course);
+  if (await isStaffRequest(req, course.title)) return res.json(course);
   if (course.status !== 'published') return res.status(404).json({ error: 'Course not found.' });
   res.json(stripPrivateCourseContent(course.toObject()));
 });
@@ -49,7 +63,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('image'), asyn
     title: b.title, category: b.category, level: b.level, duration: b.duration,
     price: b.price, description: b.description, deliveryMode: b.deliveryMode === 'physical' ? 'physical' : 'online',
     image: req.file ? req.file.url : (b.image || ''),
-    status: 'draft'
+    status: 'draft', lastEditedBy: editorStamp(req.user)
   });
   res.status(201).json(course);
 });
@@ -58,7 +72,7 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('image'), as
   const b = req.body;
   const update = {
     title: b.title, category: b.category, level: b.level, duration: b.duration,
-    price: b.price, description: b.description, status: 'draft'
+    price: b.price, description: b.description, status: 'draft', lastEditedBy: editorStamp(req.user)
   };
   if (b.deliveryMode) update.deliveryMode = b.deliveryMode === 'physical' ? 'physical' : 'online';
   if (b.moduleWeight !== undefined) update.moduleWeight = Number(b.moduleWeight);
@@ -80,7 +94,7 @@ router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
 /* POST /:id/publish — the explicit approval step. Only this makes a
    course (and any pending edits to it) visible to students/the public. */
 router.post('/:id/publish', requireAuth, requireRole('admin'), async (req, res) => {
-  const course = await Course.findByIdAndUpdate(req.params.id, { status: 'published' }, { new: true });
+  const course = await Course.findByIdAndUpdate(req.params.id, { status: 'published', $unset: { lastEditedBy: 1 } }, { new: true });
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   res.json(course);
 });
@@ -92,7 +106,7 @@ router.post('/:id/unpublish', requireAuth, requireRole('admin'), async (req, res
 });
 
 /* ---------- Admin: modules (also revert the course to draft) ---------- */
-router.post('/:id/modules', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/:id/modules', requireAuth, requireCourseStaff, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   course.modules.push({
@@ -100,34 +114,34 @@ router.post('/:id/modules', requireAuth, requireRole('admin'), async (req, res) 
     order: course.modules.length,
     unlockWeek: Number(req.body.unlockWeek) || 1
   });
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.status(201).json(course);
 });
 
-router.put('/:id/modules/:moduleId', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/:id/modules/:moduleId', requireAuth, requireCourseStaff, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
   if (!mod) return res.status(404).json({ error: 'Module not found.' });
   if (req.body.title) mod.title = req.body.title;
   if (req.body.unlockWeek !== undefined) mod.unlockWeek = Number(req.body.unlockWeek) || 1;
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.json(course);
 });
 
-router.delete('/:id/modules/:moduleId', requireAuth, requireRole('admin'), async (req, res) => {
+router.delete('/:id/modules/:moduleId', requireAuth, requireCourseStaff, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   course.modules.id(req.params.moduleId)?.deleteOne();
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.json(course);
 });
 
 /* ---------- Admin: module quiz (question pool, shuffled per attempt) ---------- */
-router.get('/:id/modules/:moduleId/quiz', requireAuth, requireRole('admin'), async (req, res) => {
+router.get('/:id/modules/:moduleId/quiz', requireAuth, requireCourseStaff, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
@@ -135,7 +149,7 @@ router.get('/:id/modules/:moduleId/quiz', requireAuth, requireRole('admin'), asy
   res.json(mod.quiz || { enabled: false, questionPool: [], questionsPerAttempt: 10, passScore: 80 });
 });
 
-router.put('/:id/modules/:moduleId/quiz', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/:id/modules/:moduleId/quiz', requireAuth, requireCourseStaff, async (req, res) => {
   const { enabled, questionPool, questionsPerAttempt, passScore } = req.body;
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
@@ -156,7 +170,7 @@ router.put('/:id/modules/:moduleId/quiz', requireAuth, requireRole('admin'), asy
     questionsPerAttempt: questionsPerAttempt ? Number(questionsPerAttempt) : (mod.quiz?.questionsPerAttempt || 10),
     passScore: passScore ? Number(passScore) : (mod.quiz?.passScore || 80)
   };
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.json(mod.quiz);
 });
@@ -173,28 +187,30 @@ function checkLessonFile(req, res, next) {
 }
 const lessonUpload = [parseLessonFile, checkLessonFile, storeLessonFile];
 
-router.post('/:id/modules/:moduleId/lessons', requireAuth, requireRole('admin'), lessonUpload, async (req, res) => {
+router.post('/:id/modules/:moduleId/lessons', requireAuth, requireCourseStaff, lessonUpload, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
   if (!mod) return res.status(404).json({ error: 'Module not found.' });
 
   const b = req.body;
+  const videoUrl = cleanVideoUrl(b.videoUrl);
+  if (videoUrl === null) return res.status(400).json({ error: 'The video link must be a full https:// address (e.g. https://www.youtube.com/embed/...).' });
   mod.lessons.push({
     title: b.title || 'Untitled Lesson',
     order: mod.lessons.length,
     contentType: b.contentType || 'text',
-    richTextHtml: b.richTextHtml || '',
-    videoUrl: b.videoUrl || '',
+    richTextHtml: cleanLessonText(b.richTextHtml),
+    videoUrl,
     fileUrl: req.file ? req.file.url : '',
     fileName: req.file ? req.file.originalname : ''
   });
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.status(201).json(course);
 });
 
-router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole('admin'), lessonUpload, async (req, res) => {
+router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireCourseStaff, lessonUpload, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
@@ -205,8 +221,12 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole(
   const b = req.body;
   if (b.title) lesson.title = b.title;
   if (b.contentType) lesson.contentType = b.contentType;
-  if (b.richTextHtml !== undefined) lesson.richTextHtml = b.richTextHtml;
-  if (b.videoUrl !== undefined) lesson.videoUrl = b.videoUrl;
+  if (b.richTextHtml !== undefined) lesson.richTextHtml = cleanLessonText(b.richTextHtml);
+  if (b.videoUrl !== undefined) {
+    const v = cleanVideoUrl(b.videoUrl);
+    if (v === null) return res.status(400).json({ error: 'The video link must be a full https:// address (e.g. https://www.youtube.com/embed/...).' });
+    lesson.videoUrl = v;
+  }
   if (req.file) {
     lesson.fileUrl = req.file.url; lesson.fileName = req.file.originalname;
     // A new file replaces the old one, so any edited version of the old file is dropped.
@@ -216,19 +236,19 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole(
     return res.status(400).json({ error: 'This lesson\'s current file is not a .docx — upload a .docx file to make it a Word lesson.' });
   }
 
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.json(course);
 });
 
-router.delete('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireRole('admin'), async (req, res) => {
+router.delete('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireCourseStaff, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });
   const mod = course.modules.id(req.params.moduleId);
   if (!mod) return res.status(404).json({ error: 'Module not found.' });
   mod.lessons.id(req.params.lessonId)?.deleteOne();
   await LessonContent.deleteOne({ lessonId: req.params.lessonId }).catch(() => {});
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.json(course);
 });
@@ -245,7 +265,7 @@ async function findWordLesson(req, res) {
 }
 
 /* GET .../document — the original .docx bytes, for the admin preview/editor */
-router.get('/:id/modules/:moduleId/lessons/:lessonId/document', requireAuth, requireRole('admin'), async (req, res) => {
+router.get('/:id/modules/:moduleId/lessons/:lessonId/document', requireAuth, requireCourseStaff, async (req, res) => {
   const found = await findWordLesson(req, res);
   if (!found) return;
   try {
@@ -259,7 +279,7 @@ router.get('/:id/modules/:moduleId/lessons/:lessonId/document', requireAuth, req
 });
 
 /* GET .../content — the edited version, if there is one */
-router.get('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireRole('admin'), async (req, res) => {
+router.get('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireCourseStaff, async (req, res) => {
   const found = await findWordLesson(req, res);
   if (!found) return;
   const content = await LessonContent.findOne({ lessonId: found.lesson._id });
@@ -269,7 +289,7 @@ router.get('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requ
 });
 
 /* PUT .../content — save the admin's edited version (what students will see) */
-router.put('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireRole('admin'), async (req, res) => {
+router.put('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireCourseStaff, async (req, res) => {
   const found = await findWordLesson(req, res);
   if (!found) return;
   const { course, lesson } = found;
@@ -286,19 +306,19 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requ
     { upsert: true, new: true }
   );
   lesson.processedAt = content.updatedAt;
-  course.status = 'draft'; // same approval workflow as every other course edit
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user); // same approval workflow as every other course edit
   await course.save();
   res.json({ success: true, updatedAt: content.updatedAt, course });
 });
 
 /* DELETE .../content — discard edits; students see the original Word file again */
-router.delete('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireRole('admin'), async (req, res) => {
+router.delete('/:id/modules/:moduleId/lessons/:lessonId/content', requireAuth, requireCourseStaff, async (req, res) => {
   const found = await findWordLesson(req, res);
   if (!found) return;
   const { course, lesson } = found;
   await LessonContent.deleteOne({ lessonId: lesson._id });
   lesson.processedAt = null;
-  course.status = 'draft';
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
   await course.save();
   res.json({ success: true, course });
 });

@@ -7,6 +7,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   profileImage: { type: String, default: '' }, // URL path under /uploads
   applicationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Application' },
+  assignedCourses: { type: [String], default: [] }, // instructors only: Course titles they teach (set by admin)
   streakCount: { type: Number, default: 0 },
   lastActiveDate: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }

@@ -38,7 +38,7 @@
 
       <div class="side-group-label">People</div>
       <a href="#manage-students" class="side-link" data-section="manage-students"><i class="bi bi-people"></i><span>Manage Students</span></a>
-      <a href="#manage-instructors" class="side-link" data-section="manage-instructors"><i class="bi bi-person-workspace"></i><span>Manage Instructors</span></a>
+      <a href="#manage-instructors" class="side-link" data-section="manage-instructors"><i class="bi bi-person-workspace"></i><span>Manage Tutors</span></a>
       <a href="#approve-admissions" class="side-link" data-section="approve-admissions"><i class="bi bi-person-check"></i><span>Approve Admissions</span><span class="count" id="admCount">3</span></a>
       <a href="#careers-admin" class="side-link" data-section="careers-admin"><i class="bi bi-briefcase"></i><span>Careers &amp; IT</span><span class="count" id="careersCount" style="display:none;"></span></a>
 
@@ -151,13 +151,13 @@
       <!-- ============ MANAGE INSTRUCTORS ============ -->
       <section class="dash-section" id="manage-instructors">
         <div class="dash-head">
-          <div><h1>Manage Instructors</h1><p class="muted">Faculty teaching across all courses.</p></div>
+          <div><h1>Manage Tutors</h1><p class="muted">Tutors only see and manage the courses you assign to them.</p></div>
           <button class="btn btn-primary btn-sm" data-modal-open="addInstructorModal"><i class="bi bi-person-plus"></i> Add Instructor</button>
         </div>
         <div class="panel">
           <div class="table-wrap">
             <table class="data-table">
-              <thead><tr><th>Instructor</th><th>Department</th><th>Students</th><th>Rating</th><th></th></tr></thead>
+              <thead><tr><th>Tutor</th><th>Courses</th><th>Students</th><th>Joined</th><th></th></tr></thead>
               <tbody id="adminInstructorsBody"></tbody>
             </table>
           </div>
@@ -626,6 +626,16 @@ Correct Answer: A</pre>
   </div>
 </div>
 
+<div class="d-modal-overlay" id="assignTutorModal">
+  <div class="d-modal">
+    <div class="d-modal-head"><h3 id="assignTutorTitle">Assign courses</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <p class="muted" style="font-size:13px;margin-bottom:10px;">The tutor will manage students, attendance, assignments and grading for these courses, and can propose lesson and exam changes for you to approve.</p>
+    <div id="assignTutorCourses" style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md);padding:6px 12px;margin-bottom:14px;"></div>
+    <p id="assignTutorMsg" style="display:none;color:var(--coral);font-size:13px;"></p>
+    <button class="btn btn-primary btn-block" id="assignTutorSave"><i class="bi bi-check2"></i> Save</button>
+  </div>
+</div>
+
 <div class="d-modal-overlay" id="addInstructorModal">
   <div class="d-modal">
     <div class="d-modal-head"><h3>Add Instructor</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
@@ -638,6 +648,7 @@ Correct Answer: A</pre>
         <div class="flex gap-8"><input class="form-control" name="passkey" id="instructorPasskeyInput" placeholder="e.g. 2468-44-5GF-81TP">
         <button type="button" class="btn btn-outline btn-sm" id="generateInstructorPasskeyBtn"><i class="bi bi-shuffle"></i> Generate</button></div>
       </div>
+      <div class="form-field"><label>Courses this tutor teaches</label><div id="addInstructorCourses" style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md);padding:6px 12px;"></div><p class="hint">You can change this any time with "Assign courses".</p></div>
       <div id="addInstructorMsg" class="pill pill-coral" style="display:none;width:100%;box-sizing:border-box;padding:12px 16px;margin-bottom:16px;"></div>
       <button type="submit" class="btn btn-primary btn-block"><i class="bi bi-person-check"></i> Add Instructor</button>
     </form>

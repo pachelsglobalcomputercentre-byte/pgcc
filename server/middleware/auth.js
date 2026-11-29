@@ -14,11 +14,13 @@ function requireAuth(req, res, next) {
   }
 }
 
-/** Use after requireAuth. Blocks anyone whose role doesn't match. */
+/** Use after requireAuth. Blocks anyone whose role doesn't match.
+    Accepts one role ('admin') or several (['admin', 'instructor']). */
 function requireRole(role) {
+  const allowed = Array.isArray(role) ? role : [role];
   return (req, res, next) => {
-    if (req.user?.role !== role) {
-      return res.status(403).json({ error: `Only ${role} accounts can do this.` });
+    if (!allowed.includes(req.user?.role)) {
+      return res.status(403).json({ error: `Only ${allowed.join(' or ')} accounts can do this.` });
     }
     next();
   };

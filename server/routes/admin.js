@@ -197,8 +197,26 @@ router.post('/students/manual', requireAuth, requireRole('admin'), upload.single
 
 /* ---------- Instructors (minimal real version — mirrors student manual reg) ---------- */
 router.get('/instructors', requireAuth, requireRole('admin'), async (req, res) => {
-  const instructors = await User.find({ role: 'instructor' }).sort({ createdAt: -1 });
+  const instructors = await User.find({ role: 'instructor' }).select('-passwordHash').sort({ createdAt: -1 });
   res.json(instructors);
+});
+
+/* PUT /api/admin/instructors/:id — { assignedCourses: [course titles], name? } */
+router.put('/instructors/:id', requireAuth, requireRole('admin'), async (req, res) => {
+  const user = await User.findOne({ _id: req.params.id, role: 'instructor' });
+  if (!user) return res.status(404).json({ error: 'Tutor not found.' });
+  const b = req.body || {};
+  if (b.assignedCourses !== undefined) {
+    if (!Array.isArray(b.assignedCourses)) return res.status(400).json({ error: 'assignedCourses must be a list of course titles.' });
+    const titles = [...new Set(b.assignedCourses.map(String))];
+    const found = await Course.find({ title: { $in: titles } }).select('title');
+    if (found.length !== titles.length) return res.status(400).json({ error: 'One or more of those courses no longer exist.' });
+    user.assignedCourses = titles;
+  }
+  if (b.name && String(b.name).trim()) user.name = String(b.name).trim();
+  await user.save();
+  const out = user.toObject(); delete out.passwordHash;
+  res.json(out);
 });
 
 router.post('/instructors', requireAuth, requireRole('admin'), async (req, res) => {
@@ -210,7 +228,12 @@ router.post('/instructors', requireAuth, requireRole('admin'), async (req, res) 
 
   const finalPasskey = b.passkey && b.passkey.length >= 8 ? b.passkey : generatePasskey();
   const passwordHash = await bcrypt.hash(finalPasskey, 10);
-  const user = await User.create({ email: b.email.toLowerCase().trim(), passwordHash, role: 'instructor', name: b.name });
+  let assignedCourses = [];
+  if (Array.isArray(b.assignedCourses) && b.assignedCourses.length) {
+    const found = await Course.find({ title: { $in: b.assignedCourses.map(String) } }).select('title');
+    assignedCourses = found.map(c => c.title);
+  }
+  const user = await User.create({ email: b.email.toLowerCase().trim(), passwordHash, role: 'instructor', name: b.name, assignedCourses });
 
   res.status(201).json({ success: true, officialEmail: user.email, passkey: finalPasskey });
 });

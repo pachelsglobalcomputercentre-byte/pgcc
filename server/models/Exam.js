@@ -13,6 +13,11 @@ const examSchema = new mongoose.Schema({
   durationMinutes: { type: Number, default: 30 },
   requiredModulesCompleted: { type: Number, default: 0 }, // student must finish this many modules first
   questions: [questionSchema],
+  // Admin-made exams are live straight away. A tutor's new exam or edit is a
+  // draft (hidden from students) until the admin approves it. Exams saved
+  // before this field existed count as published.
+  status: { type: String, enum: ['draft', 'published'], default: 'published' },
+  lastEditedBy: { name: String, role: String, at: Date },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });

@@ -42,7 +42,7 @@
 
       <div class="side-group-label">Connect</div>
       <a href="#announcements" class="side-link" data-section="announcements"><i class="bi bi-megaphone"></i><span>Announcements</span></a>
-      <a href="#messages" class="side-link" data-section="messages"><i class="bi bi-chat-dots"></i><span>Messages</span><span class="count">2</span></a>
+      <a href="#messages" class="side-link" data-section="messages"><i class="bi bi-chat-dots"></i><span>Messages</span><span class="count" id="studentMsgUnread" style="display:none;"></span></a>
       <a href="#ai-tutor" class="side-link" data-section="ai-tutor"><i class="bi bi-stars"></i><span>AI Tutor</span></a>
 
       <div class="side-group-label">Account</div>
@@ -226,7 +226,7 @@
 
       <!-- ============ MESSAGES ============ -->
       <section class="dash-section" id="messages">
-        <div class="dash-head"><div><h1>Messages</h1><p class="muted">Chat with your instructors directly.</p></div></div>
+        <div class="dash-head"><div><h1>Messages</h1><p class="muted">Chat privately with your course tutor.</p></div></div>
         <div class="chat-shell">
           <div class="chat-list-col" id="chatList"></div>
           <div class="chat-main" id="chatMain"></div>
@@ -330,6 +330,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.7/dist/docx-preview.min.js"></script>
 <script src="../assets/js/protected-doc.js"></script>
+<script src="../assets/js/chat.js"></script>
 <script src="../assets/js/student-dashboard.js"></script>
 </body>
 </html>

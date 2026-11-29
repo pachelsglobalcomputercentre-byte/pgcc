@@ -4,12 +4,32 @@ const AssignmentSubmission = require('../models/AssignmentSubmission');
 const Notification = require('../models/Notification');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
+const { assignedCourseTitles, canManageCourse } = require('../utils/staff');
 
 const router = express.Router();
+const staff = [requireAuth, requireRole(['admin', 'instructor'])];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/* GET /api/assignments — admin only, every assignment with submission counts */
-router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
-  const assignments = await Assignment.find().sort({ course: 1, dueDate: 1 });
+/* Admins manage every assignment; tutors manage the assignments of the
+   courses assigned to them. Assignments go live straight away. */
+async function loadManageable(req, res) {
+  const a = await Assignment.findById(req.params.id);
+  if (!a) { res.status(404).json({ error: 'Assignment not found.' }); return null; }
+  if (!(await canManageCourse(req.user, a.course))) { res.status(403).json({ error: 'You are not assigned to this course.' }); return null; }
+  return a;
+}
+// Checked BEFORE the optional file is stored, so a refused request uploads nothing.
+async function checkCourseBeforeUpload(req, res, next) {
+  if (req.body?.course && !(await canManageCourse(req.user, req.body.course))) return res.status(403).json({ error: 'You are not assigned to this course.' });
+  if (req.params.id && !(await loadManageable(req, res))) return;
+  next();
+}
+const [parseAttachment, storeAttachment] = upload.single('attachment');
+
+/* GET /api/assignments — every assignment the user manages, with submission counts */
+router.get('/', staff, async (req, res) => {
+  const filter = req.user.role === 'admin' ? {} : { course: { $in: await assignedCourseTitles(req.user.uid) } };
+  const assignments = await Assignment.find(filter).sort({ course: 1, dueDate: 1 });
   const counts = await AssignmentSubmission.aggregate([
     { $group: { _id: '$assignmentId', total: { $sum: 1 }, graded: { $sum: { $cond: [{ $eq: ['$status', 'graded'] }, 1, 0] } } } }
   ]);
@@ -25,13 +45,12 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   })));
 });
 
-router.get('/:id', requireAuth, requireRole('admin'), async (req, res) => {
-  const assignment = await Assignment.findById(req.params.id);
-  if (!assignment) return res.status(404).json({ error: 'Assignment not found.' });
-  res.json(assignment);
+router.get('/:id', staff, async (req, res) => {
+  const assignment = await loadManageable(req, res);
+  if (assignment) res.json(assignment);
 });
 
-router.post('/', requireAuth, requireRole('admin'), upload.single('attachment'), async (req, res) => {
+router.post('/', staff, parseAttachment, checkCourseBeforeUpload, storeAttachment, async (req, res) => {
   const { title, course, instructions, dueDate, maxScore } = req.body;
   if (!title || !course) return res.status(400).json({ error: 'Title and course are required.' });
 
@@ -43,7 +62,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('attachment'),
   res.status(201).json(assignment);
 });
 
-router.put('/:id', requireAuth, requireRole('admin'), upload.single('attachment'), async (req, res) => {
+router.put('/:id', staff, parseAttachment, checkCourseBeforeUpload, storeAttachment, async (req, res) => {
   const { title, course, instructions, dueDate, maxScore } = req.body;
   const update = {};
   if (title) update.title = title;
@@ -58,15 +77,17 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('attachment'
   res.json(assignment);
 });
 
-router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
-  const assignment = await Assignment.findByIdAndDelete(req.params.id);
-  if (!assignment) return res.status(404).json({ error: 'Assignment not found.' });
+router.delete('/:id', staff, async (req, res) => {
+  const assignment = await loadManageable(req, res);
+  if (!assignment) return;
+  await assignment.deleteOne();
   await AssignmentSubmission.deleteMany({ assignmentId: req.params.id });
   res.json({ success: true });
 });
 
 /* GET /api/assignments/:id/submissions — every student's submission, for grading */
-router.get('/:id/submissions', requireAuth, requireRole('admin'), async (req, res) => {
+router.get('/:id/submissions', staff, async (req, res) => {
+  if (!(await loadManageable(req, res))) return;
   const subs = await AssignmentSubmission.find({ assignmentId: req.params.id })
     .populate('userId', 'name email')
     .sort({ submittedAt: -1 });
@@ -78,22 +99,27 @@ router.get('/:id/submissions', requireAuth, requireRole('admin'), async (req, re
 });
 
 /* PUT /api/assignments/submissions/:submissionId/grade */
-router.put('/submissions/:submissionId/grade', requireAuth, requireRole('admin'), async (req, res) => {
-  const { score, feedback } = req.body;
-  if (score === undefined || score === null || isNaN(Number(score))) {
+router.put('/submissions/:submissionId/grade', staff, async (req, res) => {
+  const { score, feedback } = req.body || {};
+  if (score === undefined || score === null || score === '' || isNaN(Number(score))) {
     return res.status(400).json({ error: 'A numeric score is required.' });
+  }
+  const existing = await AssignmentSubmission.findById(req.params.submissionId);
+  if (!existing) return res.status(404).json({ error: 'Submission not found.' });
+  const assignment = await Assignment.findById(existing.assignmentId);
+  if (!assignment || !(await canManageCourse(req.user, assignment.course))) return res.status(403).json({ error: 'You are not assigned to this course.' });
+  if (Number(score) < 0 || Number(score) > (assignment.maxScore || 100)) {
+    return res.status(400).json({ error: `Score must be between 0 and ${assignment.maxScore || 100}.` });
   }
   const sub = await AssignmentSubmission.findByIdAndUpdate(
     req.params.submissionId,
-    { score: Number(score), feedback: feedback || '', status: 'graded', gradedAt: new Date() },
+    { score: Number(score), feedback: String(feedback || '').slice(0, 5000), status: 'graded', gradedAt: new Date(), gradedByName: req.user.name || '' },
     { new: true }
   );
-  if (!sub) return res.status(404).json({ error: 'Submission not found.' });
 
-  const assignment = await Assignment.findById(sub.assignmentId);
   await Notification.create({
     title: 'Assignment graded',
-    bodyHtml: `<p>Your submission for <b>${assignment?.title || 'an assignment'}</b> has been graded: <b>${score}/${assignment?.maxScore || 100}</b>.${feedback ? ` Feedback: ${feedback}` : ''}</p>`,
+    bodyHtml: `<p>Your submission for <b>${esc(assignment.title)}</b> has been graded: <b>${Number(score)}/${assignment.maxScore || 100}</b>.${feedback ? ` Feedback: ${esc(feedback)}` : ''}</p>`,
     channel: 'both',
     recipientType: 'individual',
     recipientUserIds: [sub.userId],

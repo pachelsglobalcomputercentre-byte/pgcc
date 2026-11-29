@@ -274,20 +274,64 @@ document.addEventListener('DOMContentLoaded', () => {
      aren't tracked yet, shown as "—" until that's built out)
      ========================================================= */
   const instBody = document.querySelector('#adminInstructorsBody');
+  let liveInstructors = [];
   async function loadInstructors() {
     try {
-      const instructors = await PGCC_AUTH.apiFetch('/admin/instructors');
+      liveInstructors = await PGCC_AUTH.apiFetch('/admin/instructors');
       if (!instBody) return;
-      instBody.innerHTML = instructors.map(i => `
-        <tr><td><div class="td-person"><img src="${i.profileImage ? resolveUploadUrl(i.profileImage) : FALLBACK_IMG}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"><div><b>${i.name}</b><span>${i.email}</span></div></div></td>
-        <td>—</td><td>0</td><td>—</td>
-        <td class="row-actions"><button class="icon-btn"><i class="bi bi-eye"></i></button></td></tr>`).join('') ||
-        `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-person-workspace"></i></div><h4>No instructors yet</h4></div></td></tr>`;
+      if (!liveStudents) { try { liveStudents = await PGCC_AUTH.apiFetch('/admin/students'); } catch (e) { /* counts show 0 */ } }
+      const studentsIn = title => (liveStudents || []).filter(st => st.course === title).length;
+      instBody.innerHTML = liveInstructors.map(i => {
+        const courses = i.assignedCourses || [];
+        return `
+        <tr><td><div class="td-person"><img src="${i.profileImage ? resolveUploadUrl(i.profileImage) : FALLBACK_IMG}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"><div><b>${escHtml(i.name)}</b><span>${escHtml(i.email)}</span></div></div></td>
+        <td>${courses.length ? courses.map(c => `<span class="pill pill-outline" style="font-size:11px;margin:2px;">${escHtml(c)}</span>`).join('') : '<span class="pill pill-amber" style="font-size:11px;">No course assigned</span>'}</td>
+        <td>${courses.reduce((t, c) => t + studentsIn(c), 0)}</td>
+        <td>${new Date(i.createdAt).toLocaleDateString()}</td>
+        <td class="row-actions"><button class="btn btn-outline btn-sm" data-assign-tutor="${i._id}"><i class="bi bi-journal-check"></i> Assign courses</button></td></tr>`;
+      }).join('') ||
+        `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-person-workspace"></i></div><h4>No tutors yet</h4></div></td></tr>`;
+      instBody.querySelectorAll('[data-assign-tutor]').forEach(b => b.addEventListener('click', () => openAssignTutor(b.dataset.assignTutor)));
     } catch (err) {
       console.warn('Could not load instructors:', err.message);
       if (instBody) instBody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div><h4>Could not load — is the backend running?</h4></div></td></tr>`;
     }
   }
+
+  // Course checkboxes, shared by "Add Instructor" and "Assign courses".
+  function courseCheckboxes(selected = []) {
+    const titles = (liveCourses || []).map(c => c.title);
+    if (!titles.length) return '<p class="muted" style="font-size:13px;">Create a course first.</p>';
+    return titles.map(t => `<label class="flex items-center gap-8" style="padding:6px 0;cursor:pointer;font-weight:500;"><input type="checkbox" value="${escHtml(t)}" ${selected.includes(t) ? 'checked' : ''}> ${escHtml(t)}</label>`).join('');
+  }
+  function openAssignTutor(id) {
+    const tutor = liveInstructors.find(x => x._id === id);
+    if (!tutor) return;
+    document.querySelector('#assignTutorTitle').textContent = `Courses for ${tutor.name}`;
+    document.querySelector('#assignTutorCourses').innerHTML = courseCheckboxes(tutor.assignedCourses || []);
+    document.querySelector('#assignTutorMsg').style.display = 'none';
+    const btn = document.querySelector('#assignTutorSave');
+    btn.onclick = async () => {
+      const assignedCourses = [...document.querySelectorAll('#assignTutorCourses input:checked')].map(i => i.value);
+      const original = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
+      try {
+        await PGCC_AUTH.apiFetch(`/admin/instructors/${id}`, { method: 'PUT', body: JSON.stringify({ assignedCourses }) });
+        PGCC_UI.toast(`${tutor.name} now teaches ${assignedCourses.length ? assignedCourses.join(', ') : 'no courses'}`, 'bi-journal-check');
+        document.querySelector('#assignTutorModal').classList.remove('open');
+        loadInstructors();
+      } catch (err) {
+        const msg = document.querySelector('#assignTutorMsg');
+        msg.textContent = err.message; msg.style.display = 'block';
+      }
+      btn.disabled = false; btn.innerHTML = original;
+    };
+    document.querySelector('#assignTutorModal').classList.add('open');
+  }
+  document.querySelector('[data-modal-open="addInstructorModal"]')?.addEventListener('click', () => {
+    const host = document.querySelector('#addInstructorCourses');
+    if (host) host.innerHTML = courseCheckboxes([]);
+  });
 
   document.querySelector('#generateInstructorPasskeyBtn')?.addEventListener('click', () => {
     document.querySelector('#instructorPasskeyInput').value = generatePasskeyClientSide();
@@ -298,12 +342,14 @@ document.addEventListener('DOMContentLoaded', () => {
     msg.style.display = 'none';
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
+    payload.assignedCourses = [...document.querySelectorAll('#addInstructorCourses input:checked')].map(i => i.value);
 
     const btn = e.target.querySelector('button[type="submit"]');
     const original = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Adding…';
     try {
-      await PGCC_AUTH.apiFetch('/admin/instructors', { method: 'POST', body: JSON.stringify(payload) });
+      const created = await PGCC_AUTH.apiFetch('/admin/instructors', { method: 'POST', body: JSON.stringify(payload) });
+      if (created?.passkey) alert(`Tutor login created.\n\nEmail: ${created.officialEmail}\nPasskey: ${created.passkey}\n\nShare these with ${payload.name} privately — the passkey is not shown again.`);
       PGCC_UI.toast(`${payload.name} added — login created`, 'bi-person-check');
       e.target.closest('.d-modal-overlay').classList.remove('open');
       e.target.reset();
@@ -581,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="card">
         <div class="thumb" style="aspect-ratio:16/10;overflow:hidden;position:relative;">
           <img src="${resolveImg(c.image || c.img)}" onerror="${ONERR}" style="width:100%;height:100%;object-fit:cover;" alt="">
-          ${isLive ? `<span class="pill ${c.status === 'published' ? 'pill-green' : 'pill-amber'}" style="position:absolute;top:10px;left:10px;">${c.status === 'published' ? 'Published' : 'Draft — Pending Approval'}</span>` : ''}
+          ${isLive ? `<span class="pill ${c.status === 'published' ? 'pill-green' : 'pill-amber'}" style="position:absolute;top:10px;left:10px;">${c.status === 'published' ? 'Published' : (c.lastEditedBy?.role === 'instructor' ? 'Tutor change — Pending Approval' : 'Draft — Pending Approval')}</span>` : ''}
           <span class="pill ${c.deliveryMode === 'physical' ? 'pill-amber' : 'pill-sky'}" style="position:absolute;top:10px;right:10px;"><i class="bi bi-${c.deliveryMode === 'physical' ? 'building' : 'laptop'}"></i> ${c.deliveryMode === 'physical' ? 'Physical' : 'Online'}</span>
         </div>
         <div class="course-body">
@@ -696,7 +742,9 @@ document.addEventListener('DOMContentLoaded', () => {
         loadCourses(); openCourseEditor(course._id);
       });
     } else {
-      banner.innerHTML = `<div class="flex items-center justify-between" style="flex-wrap:wrap;gap:12px;"><span class="pill pill-amber"><i class="bi bi-hourglass-split"></i> Draft — not visible to students or the public site yet</span><button class="btn btn-primary btn-sm" id="bannerPublishBtn"><i class="bi bi-check2-circle"></i> Approve &amp; Publish</button></div>`;
+      const ed = course.lastEditedBy;
+      const byTutor = ed && ed.role === 'instructor';
+      banner.innerHTML = `<div class="flex items-center justify-between" style="flex-wrap:wrap;gap:12px;"><span class="pill pill-amber"><i class="bi bi-hourglass-split"></i> Draft — not visible to students or the public site yet</span><button class="btn btn-primary btn-sm" id="bannerPublishBtn"><i class="bi bi-check2-circle"></i> Approve &amp; Publish</button></div>${ed?.name ? `<p style="margin:10px 0 0;font-size:13px;" class="${byTutor ? '' : 'muted'}">${byTutor ? '<i class="bi bi-person-workspace"></i> <b>Changed by tutor ' + escHtml(ed.name) + '</b>' : 'Last changed by ' + escHtml(ed.name)} on ${new Date(ed.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.${byTutor ? ' Review the modules and lessons below, then approve.' : ''}</p>` : ''}`;
       document.querySelector('#bannerPublishBtn').addEventListener('click', async () => {
         await PGCC_AUTH.apiFetch(`/courses/${course._id}/publish`, { method: 'POST' });
         PGCC_UI.toast('Course approved and published', 'bi-check2-circle');
@@ -1402,9 +1450,16 @@ document.addEventListener('DOMContentLoaded', () => {
       body.innerHTML = Object.entries(groups).map(([course, list]) => `
         <tr class="group-header-row"><td colspan="6" style="background:var(--paper-2);padding:12px 16px;"><b style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--green-700);"><i class="bi bi-collection"></i> ${course}</b> <span class="muted" style="font-size:12px;">(${list.length})</span></td></tr>
         ${list.map(e => `
-        <tr><td><b>${e.title}</b></td><td>${e.course}</td><td>${e.durationMinutes} min</td><td>${e.questionCount}</td>
+        <tr><td><b>${escHtml(e.title)}</b><br>${e.status === 'draft' ? `<span class="pill pill-amber" style="font-size:10.5px;">Awaiting approval${e.lastEditedBy?.name ? ' · by ' + escHtml(e.lastEditedBy.name) : ''}</span>` : '<span class="pill pill-green" style="font-size:10.5px;">Live</span>'}</td><td>${escHtml(e.course)}</td><td>${e.durationMinutes} min</td><td>${e.questionCount}</td>
         <td>${e.requiredModulesCompleted > 0 ? `<span class="pill pill-outline" style="font-size:11px;">${e.requiredModulesCompleted} module${e.requiredModulesCompleted === 1 ? '' : 's'}</span>` : `<span class="muted" style="font-size:12.5px;">No restriction</span>`}</td>
-        <td class="row-actions"><button class="icon-btn" data-edit-exam="${e._id}"><i class="bi bi-pencil"></i></button><button class="icon-btn" data-delete-exam="${e._id}"><i class="bi bi-trash3"></i></button></td></tr>`).join('')}`).join('');
+        <td class="row-actions">${e.status === 'draft' ? `<button class="btn btn-primary btn-sm" data-approve-exam="${e._id}" title="Make this exam visible to students"><i class="bi bi-check2-circle"></i> Approve</button>` : ''}<button class="icon-btn" data-edit-exam="${e._id}" title="Review / edit"><i class="bi bi-pencil"></i></button><button class="icon-btn" data-delete-exam="${e._id}"><i class="bi bi-trash3"></i></button></td></tr>`).join('')}`).join('');
+      body.querySelectorAll('[data-approve-exam]').forEach(btn => btn.addEventListener('click', async () => {
+        try {
+          await PGCC_AUTH.apiFetch(`/exams/${btn.dataset.approveExam}/publish`, { method: 'POST' });
+          PGCC_UI.toast('Exam approved — students can see it now', 'bi-check2-circle');
+          loadExams();
+        } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+      }));
 
       body.querySelectorAll('[data-edit-exam]').forEach(btn => btn.addEventListener('click', () => openExamEditor(btn.dataset.editExam)));
       body.querySelectorAll('[data-delete-exam]').forEach(btn => btn.addEventListener('click', async () => {
@@ -2085,7 +2140,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#positionEditTitle').textContent = id ? 'Edit Position' : 'Add Position';
     if (id) {
       const p = livePositions.find(x => x._id === id);
-      ['title', 'type', 'status', 'department', 'location', 'employmentType', 'description', 'requirements'].forEach(k => { f[k].value = p[k] || ''; });
+      ['title', 'type', 'status', 'department', 'location', 'employmentType', 'description', 'requirements'].forEach(k => { f.elements[k].value = p[k] || ''; }); // .elements: form.title is the form's own attribute
       f.deadline.value = p.deadline ? new Date(p.deadline).toISOString().slice(0, 10) : '';
     } else {
       f.location.value = 'Benin City';
