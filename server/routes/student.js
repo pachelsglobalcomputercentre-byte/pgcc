@@ -155,6 +155,11 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
 
   const { moduleStates } = await computeModuleProgress(course, app);
   const completed = new Set(app.completedLessonIds.map(String));
+  const attemptsByModule = {};
+  (await QuizAttempt.find({ applicationId: app._id, $or: [{ submittedAt: { $ne: null } }, { 'answers.0': { $exists: true } }, { passed: true }] })).forEach(a => {
+    (attemptsByModule[a.moduleId] = attemptsByModule[a.moduleId] || []).push(a);
+  });
+  const poolSizes = Object.fromEntries(course.modules.map(m => [String(m._id), m.quiz?.questionPool?.length || 0]));
   const courseObj = course.toObject();
   courseObj.modules.forEach(m => {
     const state = moduleStates.find(s => s.moduleId === String(m._id));
@@ -180,6 +185,11 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
       if (m.locked) { delete l.fileUrl; delete l.videoUrl; delete l.richTextHtml; }
     });
     if (m.quiz) { delete m.quiz.questionPool; } // never leak correct answers or full pool
+    const tries = attemptsByModule[String(m._id)] || [];
+    m.quizAttempts = tries.length;
+    m.quizBestScore = tries.length ? Math.max(...tries.map(a => a.score)) : null;
+    m.quizPassScore = m.quiz?.passScore || 80;
+    m.quizQuestionCount = m.quizRequired ? Math.min(m.quiz?.questionsPerAttempt || 10, poolSizes[String(m._id)] || 0) : 0;
   });
 
   res.json(courseObj);
@@ -270,63 +280,94 @@ router.post('/lessons/:lessonId/complete', requireAuth, requireRole('student'), 
 
 /* ---------- Module Quizzes ---------- */
 
-/* GET /api/student/modules/:moduleId/quiz — a random subset of the pool,
-   without correct answers. Requires all lessons in the module to be done. */
-router.get('/modules/:moduleId/quiz', requireAuth, requireRole('student'), async (req, res) => {
+/** The student's enrollment, course and module for a quiz request, or sends the error. */
+async function quizContext(req, res) {
   const user = await User.findById(req.user.uid);
-  const app = await Application.findById(user.applicationId);
-  if (!app) return res.status(404).json({ error: 'No enrollment found.' });
-
+  const app = user && await Application.findById(user.applicationId);
+  if (!app) { res.status(404).json({ error: 'No enrollment found.' }); return null; }
   const course = await Course.findOne({ title: app.course, status: 'published' });
-  if (!course) return res.status(404).json({ error: 'Course not found.' });
+  if (!course) { res.status(404).json({ error: 'Course not found.' }); return null; }
   const mod = course.modules.id(req.params.moduleId);
-  if (!mod || !mod.quiz?.enabled) return res.status(404).json({ error: 'No quiz for this module.' });
-
+  if (!mod || !mod.quiz?.enabled || !mod.quiz.questionPool?.length) { res.status(404).json({ error: 'No quiz for this module.' }); return null; }
   const { moduleStates } = await computeModuleProgress(course, app);
-  const state = moduleStates.find(s => s.moduleId === req.params.moduleId);
-  if (state.locked) return res.status(403).json({ error: 'This module is still locked.' });
-  if (!state.allLessonsDone) return res.status(403).json({ error: 'Finish every lesson in this module before taking its quiz.' });
+  const state = moduleStates.find(s => s.moduleId === String(mod._id));
+  if (state.locked) { res.status(403).json({ error: 'This module is still locked.' }); return null; }
+  if (!state.allLessonsDone) { res.status(403).json({ error: 'Finish every lesson in this module before taking its quiz.' }); return null; }
+  return { app, course, mod, state };
+}
+
+/* GET /api/student/modules/:moduleId/quiz — starts an attempt: a random set
+   from the pool, without correct answers. The server remembers exactly which
+   questions it handed out, so only those can be graded. */
+router.get('/modules/:moduleId/quiz', requireAuth, requireRole('student'), async (req, res) => {
+  const ctx = await quizContext(req, res);
+  if (!ctx) return;
+  const { app, course, mod } = ctx;
 
   const pool = [...mod.quiz.questionPool];
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[pool[i], pool[j]] = [pool[j], pool[i]]; }
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const chosen = pool.slice(0, Math.min(mod.quiz.questionsPerAttempt || 10, pool.length));
 
+  // Any earlier unanswered attempt for this module is abandoned.
+  // (Only truly unanswered ones: attempts saved before submittedAt existed have answers and must stay.)
+  await QuizAttempt.deleteMany({ applicationId: app._id, moduleId: String(mod._id), submittedAt: null, passed: false, 'answers.0': { $exists: false } });
+  const attempt = await QuizAttempt.create({
+    applicationId: app._id, courseId: course._id, moduleId: String(mod._id),
+    questionIds: chosen.map(q => String(q._id)), answers: [], score: 0, passed: false
+  });
+
   res.json({
+    attemptId: attempt._id,
     moduleTitle: mod.title,
     passScore: mod.quiz.passScore || 80,
     questions: chosen.map(q => ({ _id: q._id, questionText: q.questionText, options: q.options }))
   });
 });
 
-/* POST /api/student/modules/:moduleId/quiz/submit */
+/* POST /api/student/modules/:moduleId/quiz/submit — { attemptId, answers: [index per question] }.
+   Grades the questions that were actually handed out for that attempt. A
+   failed attempt shows which answers were wrong but not the right ones (so
+   retakes test knowledge, not memory); a pass shows the full answers. */
 router.post('/modules/:moduleId/quiz/submit', requireAuth, requireRole('student'), async (req, res) => {
-  const { questionIds, answers } = req.body;
-  const user = await User.findById(req.user.uid);
-  const app = await Application.findById(user.applicationId);
-  if (!app) return res.status(404).json({ error: 'No enrollment found.' });
+  const ctx = await quizContext(req, res);
+  if (!ctx) return;
+  const { app, mod } = ctx;
 
-  const course = await Course.findOne({ title: app.course, status: 'published' });
-  const mod = course?.modules.id(req.params.moduleId);
-  if (!mod || !mod.quiz?.enabled) return res.status(404).json({ error: 'No quiz for this module.' });
+  const { attemptId } = req.body || {};
+  const attempt = attemptId && /^[a-f0-9]{24}$/i.test(String(attemptId))
+    ? await QuizAttempt.findOne({ _id: attemptId, applicationId: app._id, moduleId: String(mod._id) })
+    : null;
+  if (!attempt) return res.status(400).json({ error: 'This quiz attempt has expired — please start the quiz again.' });
+  if (attempt.submittedAt) return res.status(409).json({ error: 'This attempt was already submitted. Start a new attempt to try again.' });
 
-  const total = questionIds.length;
+  const raw = Array.isArray(req.body.answers) ? req.body.answers : [];
+  const answers = attempt.questionIds.map((_, i) => Number.isInteger(raw[i]) ? raw[i] : -1);
+
   let correctCount = 0;
-  const review = questionIds.map((qid, i) => {
+  const graded = attempt.questionIds.map((qid, i) => {
     const q = mod.quiz.questionPool.id(qid);
-    const selected = answers[i] !== undefined ? answers[i] : -1;
-    const isCorrect = !!q && selected === q.correctIndex;
+    const isCorrect = !!q && answers[i] === q.correctIndex;
     if (isCorrect) correctCount++;
-    return q ? { questionText: q.questionText, options: q.options, selectedIndex: selected, correctIndex: q.correctIndex, isCorrect } : null;
-  }).filter(Boolean);
-
+    return { q, selectedIndex: answers[i], isCorrect };
+  });
+  const total = attempt.questionIds.length;
   const score = total > 0 ? Math.round((correctCount / total) * 100) : 0;
   const passScore = mod.quiz.passScore || 80;
   const passed = score >= passScore;
 
-  await QuizAttempt.create({
-    applicationId: app._id, courseId: course._id, moduleId: req.params.moduleId,
-    questionIds, answers, score, passed
-  });
+  attempt.answers = answers;
+  attempt.score = score;
+  attempt.passed = passed;
+  attempt.submittedAt = new Date();
+  await attempt.save();
+
+  const review = graded.filter(g => g.q).map(g => ({
+    questionText: g.q.questionText,
+    options: g.q.options,
+    selectedIndex: g.selectedIndex,
+    isCorrect: g.isCorrect,
+    ...(passed ? { correctIndex: g.q.correctIndex } : {})
+  }));
 
   res.json({ score, passed, passScore, correctCount, totalQuestions: total, review });
 });

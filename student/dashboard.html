@@ -262,6 +262,21 @@
 </div>
 
 <!-- ============ MODALS ============ -->
+<!-- Full-screen module quiz -->
+<div class="d-modal-overlay lesson-reader quiz-runner" id="quizModal" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
+  <div class="lr-frame">
+    <header class="lr-bar">
+      <button type="button" class="lr-btn" id="quizCloseBtn" title="Leave quiz" aria-label="Leave quiz"><i class="bi bi-x-lg"></i></button>
+      <div class="lr-titles">
+        <span class="lr-kicker" id="quizKicker">Module quiz</span>
+        <h3 id="quizTitle">Quiz</h3>
+      </div>
+      <span class="qz-progress" id="quizProgress"></span>
+    </header>
+    <div class="lr-body qz-body" id="quizBody"></div>
+  </div>
+</div>
+
 <!-- Full-screen lesson reader -->
 <div class="d-modal-overlay lesson-reader" id="lessonModal" role="dialog" aria-modal="true" aria-labelledby="lessonModalTitle">
   <div class="lr-frame">

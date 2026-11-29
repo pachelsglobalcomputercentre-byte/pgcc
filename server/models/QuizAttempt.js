@@ -8,7 +8,8 @@ const quizAttemptSchema = new mongoose.Schema({
   answers: [{ type: Number }],
   score: { type: Number, default: 0 },
   passed: { type: Boolean, default: false },
-  attemptedAt: { type: Date, default: Date.now }
+  attemptedAt: { type: Date, default: Date.now },  // when the questions were handed out
+  submittedAt: { type: Date, default: null }      // null = issued, not answered yet
 });
 
 module.exports = mongoose.model('QuizAttempt', quizAttemptSchema);

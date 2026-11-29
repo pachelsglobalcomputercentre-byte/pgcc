@@ -261,7 +261,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <span class="les-text"><b>${escL(l.title)}</b><small>${typeLabel(l.contentType)}${l.completed ? ' · Watched' : ''}</small></span>
               <span class="les-state">${m.locked ? '' : l.completed ? '<i class="bi bi-check2-circle"></i><span class="lbl">Watched</span>' : '<i class="bi bi-play-circle"></i><span class="lbl">Open</span>'}</span>
             </button>`).join('')}
-          ${m.quizRequired && !m.quizPassed && !m.locked ? '<p class="mod-note"><i class="bi bi-patch-question"></i> This module has a quiz you need to pass to complete it.</p>' : ''}
+          ${m.quizRequired ? quizRowHTML(m) : ''}
         </div>
       </div>`;
     }).join('');
@@ -275,8 +275,27 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (open) openModules.add(id); else openModules.delete(id);
     }));
     lessonGrid.querySelectorAll('[data-open-lesson]').forEach(btn => btn.addEventListener('click', () => openRealLesson(btn.dataset.openLesson)));
+    lessonGrid.querySelectorAll('[data-open-quiz]').forEach(btn => btn.addEventListener('click', () => startQuiz(btn.dataset.openQuiz)));
     applyLessonFilter();
   }
+  // The module's quiz, shown as the last row inside the module.
+  function quizRowHTML(m) {
+    const n = m.quizQuestionCount || 0;
+    const info = `${n} question${n === 1 ? '' : 's'} · pass mark ${m.quizPassScore}%`;
+    const best = m.quizBestScore !== null && m.quizBestScore !== undefined ? ` · best ${m.quizBestScore}%` : '';
+    if (m.locked) {
+      return `<button type="button" class="les-row quiz-row" data-lesson-cat="quiz" disabled><span class="les-no"></span><span class="les-ic"><i class="bi bi-lock"></i></span><span class="les-text"><b>Module quiz</b><small>${info}</small></span><span class="les-state"></span></button>`;
+    }
+    if (!m.allLessonsDone) {
+      return `<button type="button" class="les-row quiz-row" data-lesson-cat="quiz" disabled title="Finish all lessons first"><span class="les-no"></span><span class="les-ic"><i class="bi bi-patch-question"></i></span><span class="les-text"><b>Module quiz</b><small>${info} · finish all lessons above to unlock</small></span><span class="les-state"><i class="bi bi-lock"></i></span></button>`;
+    }
+    return `<button type="button" class="les-row quiz-row ${m.quizPassed ? 'done' : ''}" data-lesson-cat="quiz" data-open-quiz="${m._id}">
+      <span class="les-no"></span><span class="les-ic"><i class="bi bi-${m.quizPassed ? 'patch-check' : 'patch-question'}"></i></span>
+      <span class="les-text"><b>Module quiz</b><small>${m.quizPassed ? 'Passed' : m.quizAttempts ? `Not passed yet · ${m.quizAttempts} attempt${m.quizAttempts === 1 ? '' : 's'}` : 'Ready to take'} · ${info}${best}</small></span>
+      <span class="les-state">${m.quizPassed ? '<i class="bi bi-arrow-repeat"></i><span class="lbl">Retake</span>' : m.quizAttempts ? '<i class="bi bi-arrow-repeat"></i><span class="lbl">Try again</span>' : '<i class="bi bi-play-circle"></i><span class="lbl">Start quiz</span>'}</span>
+    </button>`;
+  }
+
   renderLessons();
 
   function applyLessonFilter() {
@@ -406,33 +425,178 @@ document.addEventListener('DOMContentLoaded', async () => {
     }).observe(reader, { attributes: true, attributeFilter: ['class'] });
   }
 
+  // Module completion and locking are computed server-side — refetch both
+  // so the UI reflects the real, authoritative state rather than a guess.
+  async function refreshProgress() {
+    const [freshMe, freshCourse] = await Promise.all([
+      PGCC_AUTH.apiFetch('/student/me'),
+      PGCC_AUTH.apiFetch('/student/course')
+    ]);
+    me = freshMe;
+    realCourse = freshCourse;
+    renderLessons();
+    renderMyCourses();
+    renderStatCards();
+    document.querySelector('#welcomeProgress').style.width = me.progress + '%';
+    document.querySelector('#welcomeProgressLabel').textContent = me.progress + '% complete';
+    PGCC_UI.animateVinesOnLoad();
+  }
+
+  /* ---------- Module quiz (full screen, one question at a time) ---------- */
+  const quizModal = document.querySelector('#quizModal');
+  const quizBody = document.querySelector('#quizBody');
+  let quiz = null; // { moduleId, moduleIndex, attemptId, passScore, questions, answers, current, submitting, result }
+
+  async function startQuiz(moduleId) {
+    const mi = realCourse.modules.findIndex(m => m._id === moduleId);
+    const m = realCourse.modules[mi];
+    if (!m) return;
+    document.querySelector('#quizTitle').textContent = `${m.title} — Quiz`;
+    document.querySelector('#quizKicker').textContent = `Module ${mi + 1} quiz`;
+    document.querySelector('#quizProgress').textContent = '';
+    quizBody.innerHTML = '<div class="pgcc-doc-status" style="color:var(--ink-soft);"><i class="bi bi-arrow-repeat" style="font-size:26px;"></i><p style="margin-top:10px;">Preparing your questions…</p></div>';
+    quizModal.classList.add('open');
+    document.body.classList.add('lr-open');
+    quiz = null;
+    try {
+      const data = await PGCC_AUTH.apiFetch(`/student/modules/${moduleId}/quiz`);
+      if (!data.questions?.length) throw new Error('This quiz has no questions yet.');
+      quiz = { moduleId, moduleIndex: mi, attemptId: data.attemptId, passScore: data.passScore, questions: data.questions, answers: data.questions.map(() => -1), current: 0, submitting: false, result: null };
+      renderQuestion();
+    } catch (err) {
+      quizBody.innerHTML = `<div class="qz-wrap"><div class="qz-card" style="text-align:center;"><i class="bi bi-exclamation-triangle" style="font-size:28px;color:#b3261e;"></i><p style="margin:12px 0 18px;">${escL(err.message)}</p><button type="button" class="btn btn-outline btn-sm" id="qzBackErr">Back to lessons</button></div></div>`;
+      document.querySelector('#qzBackErr').addEventListener('click', () => leaveQuiz(true));
+    }
+  }
+
+  const KEYS = 'ABCDEFGH';
+  function renderQuestion() {
+    const q = quiz.questions[quiz.current];
+    const n = quiz.questions.length;
+    const answered = quiz.answers.filter(a => a >= 0).length;
+    document.querySelector('#quizProgress').textContent = `${answered}/${n} answered`;
+    quizBody.innerHTML = `
+      <div class="qz-wrap">
+        <div class="qz-meter"><span style="width:${Math.round(answered / n * 100)}%"></span></div>
+        <div class="qz-card">
+          <div class="qz-qno">Question ${quiz.current + 1} of ${n}</div>
+          <p class="qz-q">${escL(q.questionText)}</p>
+          <div class="qz-opts" role="radiogroup">
+            ${q.options.map((o, i) => `<button type="button" class="qz-opt ${quiz.answers[quiz.current] === i ? 'sel' : ''}" role="radio" aria-checked="${quiz.answers[quiz.current] === i}" data-opt="${i}"><span class="key">${KEYS[i] || i + 1}</span><span>${escL(o)}</span></button>`).join('')}
+          </div>
+          <div class="qz-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="qzPrev" ${quiz.current === 0 ? 'disabled' : ''}><i class="bi bi-chevron-left"></i> Previous</button>
+            ${quiz.current < n - 1
+              ? `<button type="button" class="btn btn-primary btn-sm" id="qzNext">Next <i class="bi bi-chevron-right"></i></button>`
+              : `<button type="button" class="btn btn-primary btn-sm" id="qzSubmit"><i class="bi bi-check2-circle"></i> Submit quiz</button>`}
+          </div>
+        </div>
+        <div class="qz-dots" aria-label="Jump to question">
+          ${quiz.questions.map((_, i) => `<button type="button" class="qz-dot ${quiz.answers[i] >= 0 ? 'ans' : ''} ${i === quiz.current ? 'cur' : ''}" data-jump="${i}" title="Question ${i + 1}">${i + 1}</button>`).join('')}
+        </div>
+        ${quiz.current < n - 1 ? `<p style="text-align:center;margin-top:16px;"><button type="button" class="btn btn-outline btn-sm" id="qzSubmitEarly"><i class="bi bi-check2-circle"></i> Submit quiz</button></p>` : ''}
+      </div>`;
+    quizBody.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => {
+      quiz.answers[quiz.current] = Number(b.dataset.opt);
+      // Move on automatically after choosing, except on the last question.
+      if (quiz.current < n - 1) setTimeout(() => { quiz.current++; renderQuestion(); }, 180);
+      else renderQuestion();
+    }));
+    quizBody.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => { quiz.current = Number(b.dataset.jump); renderQuestion(); }));
+    document.querySelector('#qzPrev')?.addEventListener('click', () => { quiz.current--; renderQuestion(); });
+    document.querySelector('#qzNext')?.addEventListener('click', () => { quiz.current++; renderQuestion(); });
+    document.querySelector('#qzSubmit')?.addEventListener('click', submitQuiz);
+    document.querySelector('#qzSubmitEarly')?.addEventListener('click', submitQuiz);
+  }
+
+  async function submitQuiz() {
+    if (!quiz || quiz.submitting) return;
+    const unanswered = quiz.answers.filter(a => a < 0).length;
+    if (unanswered && !confirm(`You have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}. Unanswered questions are marked wrong. Submit anyway?`)) return;
+    quiz.submitting = true;
+    quizBody.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try {
+      quiz.result = await PGCC_AUTH.apiFetch(`/student/modules/${quiz.moduleId}/quiz/submit`, {
+        method: 'POST', body: JSON.stringify({ attemptId: quiz.attemptId, answers: quiz.answers })
+      });
+      renderResult();
+      refreshProgress().catch(err => console.warn('Could not refresh progress:', err.message));
+    } catch (err) {
+      quiz.submitting = false;
+      PGCC_UI.toast('Could not submit: ' + err.message, 'bi-exclamation-triangle');
+      renderQuestion();
+    }
+  }
+
+  function renderResult() {
+    const r = quiz.result;
+    document.querySelector('#quizProgress').textContent = '';
+    const nextModule = realCourse.modules[quiz.moduleIndex + 1];
+    quizBody.innerHTML = `
+      <div class="qz-wrap">
+        <div class="qz-card qz-result ${r.passed ? 'pass' : 'fail'}">
+          <i class="bi bi-${r.passed ? 'patch-check-fill' : 'x-circle'}" style="font-size:38px;color:${r.passed ? 'var(--green-500)' : '#d9534f'};"></i>
+          <div class="qz-score">${r.score}%</div>
+          <h3 style="margin:0 0 6px;">${r.passed ? 'Passed — well done!' : 'Not passed this time'}</h3>
+          <p class="muted" style="margin:0 0 18px;">${r.correctCount} of ${r.totalQuestions} correct · pass mark ${r.passScore}%</p>
+          <p style="margin:0 0 20px;font-size:14.5px;">${r.passed
+            ? (nextModule ? 'This module is complete. Go back to your lessons to continue with the next module.' : 'This module is complete — that was the last module in the course.')
+            : 'Review the lessons, then try again. Each attempt picks a fresh set of questions.'}</p>
+          <div class="flex gap-8" style="justify-content:center;flex-wrap:wrap;">
+            ${r.passed ? '' : `<button type="button" class="btn btn-primary btn-sm" id="qzRetry"><i class="bi bi-arrow-repeat"></i> Try again</button>`}
+            <button type="button" class="btn ${r.passed ? 'btn-primary' : 'btn-outline'} btn-sm" id="qzDone"><i class="bi bi-arrow-left"></i> Back to lessons</button>
+          </div>
+        </div>
+        <h3 style="margin:28px 0 4px;font-size:17px;">Your answers</h3>
+        <p class="muted" style="font-size:13px;margin:0;">${r.passed ? 'Correct answers are shown for every question.' : 'Correct answers are shown once you pass.'}</p>
+        <div class="qz-review">
+          ${r.review.map((q, i) => `
+            <div class="qz-rev ${q.isCorrect ? 'ok' : 'bad'}">
+              <p>${i + 1}. ${escL(q.questionText)}</p>
+              <div class="ans"><i class="bi bi-${q.isCorrect ? 'check-circle-fill' : 'x-circle-fill'}" style="color:${q.isCorrect ? 'var(--green-500)' : '#d9534f'};"></i> Your answer: <b>${q.selectedIndex >= 0 ? escL(q.options[q.selectedIndex]) : 'No answer'}</b></div>
+              ${!q.isCorrect && q.correctIndex !== undefined ? `<div class="ans"><i class="bi bi-check-circle" style="color:var(--green-500);"></i> Correct answer: <b>${escL(q.options[q.correctIndex])}</b></div>` : ''}
+            </div>`).join('')}
+        </div>
+      </div>`;
+    quizBody.scrollTop = 0;
+    document.querySelector('#qzRetry')?.addEventListener('click', () => startQuiz(quiz.moduleId));
+    document.querySelector('#qzDone').addEventListener('click', () => leaveQuiz(true));
+  }
+
+  function leaveQuiz(force) {
+    if (!force && quiz && !quiz.result && quiz.answers.some(a => a >= 0) && !confirm('Leave the quiz? Your answers will not be saved and you will get new questions next time.')) return;
+    quizModal.classList.remove('open');
+    document.body.classList.remove('lr-open');
+    quizBody.innerHTML = '';
+    quiz = null;
+  }
+  document.querySelector('#quizCloseBtn')?.addEventListener('click', () => leaveQuiz(false));
+  document.addEventListener('keydown', e => {
+    if (!quizModal?.classList.contains('open')) return;
+    if (e.key === 'Escape') { leaveQuiz(!quiz || !!quiz.result); return; }
+    if (!quiz || quiz.result) return;
+    const n = quiz.questions[quiz.current]?.options.length || 0;
+    const k = e.key.toUpperCase();
+    const idx = KEYS.indexOf(k) >= 0 ? KEYS.indexOf(k) : /^[1-8]$/.test(e.key) ? Number(e.key) - 1 : -1;
+    if (idx >= 0 && idx < n && !e.ctrlKey && !e.metaKey && !e.altKey) quizBody.querySelector(`[data-opt="${idx}"]`)?.click();
+    if (e.key === 'ArrowRight' && quiz.current < quiz.questions.length - 1) { quiz.current++; renderQuestion(); }
+    if (e.key === 'ArrowLeft' && quiz.current > 0) { quiz.current--; renderQuestion(); }
+  });
+
   document.querySelector('#markWatchedBtn')?.addEventListener('click', async function () {
     const lessonId = this.dataset.lessonId;
     if (!lessonId || !realCourse) { reader.classList.remove('open'); return; }
     this.disabled = true;
     try {
       await PGCC_AUTH.apiFetch(`/student/lessons/${lessonId}/complete`, { method: 'POST' });
-      // Module completion and locking are computed server-side — refetch both
-      // so the UI reflects the real, authoritative state rather than a guess.
-      const [freshMe, freshCourse] = await Promise.all([
-        PGCC_AUTH.apiFetch('/student/me'),
-        PGCC_AUTH.apiFetch('/student/course')
-      ]);
-      me = freshMe;
-      realCourse = freshCourse;
-
-      renderLessons();
-      renderMyCourses();
-      renderStatCards();
-      document.querySelector('#welcomeProgress').style.width = me.progress + '%';
-      document.querySelector('#welcomeProgressLabel').textContent = me.progress + '% complete';
-      PGCC_UI.animateVinesOnLoad();
+      await refreshProgress();
 
       // Stay in the reader: update the button and Previous/Next (finishing a
       // module can unlock the next one).
       const found = findLessonById(lessonId);
       if (found) { updateWatchedButton(found.lesson); updateNav(); }
-      PGCC_UI.toast(found?.lesson.completed ? 'Marked as watched' : 'Marked as not watched', 'bi-check2-circle');
+      const quizNowOpen = found?.lesson.completed && found.module.quizRequired && !found.module.quizPassed && found.module.allLessonsDone;
+      PGCC_UI.toast(quizNowOpen ? 'All lessons done — the module quiz is now open' : found?.lesson.completed ? 'Marked as watched' : 'Marked as not watched', quizNowOpen ? 'bi-patch-question' : 'bi-check2-circle');
     } catch (err) {
       PGCC_UI.toast('Could not update: ' + err.message, 'bi-exclamation-triangle');
     }
