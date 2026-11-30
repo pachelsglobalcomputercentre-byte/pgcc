@@ -187,6 +187,27 @@ function checkLessonFile(req, res, next) {
 }
 const lessonUpload = [parseLessonFile, checkLessonFile, storeLessonFile];
 
+/* PUT /:id/modules/:moduleId/lesson-order — { lessonIds: [every lesson id of the module, in the new order] }
+   (Its own path, so it can never be mistaken for ".../lessons/:lessonId".) */
+router.put('/:id/modules/:moduleId/lesson-order', requireAuth, requireCourseStaff, async (req, res) => {
+  const course = await Course.findById(req.params.id);
+  if (!course) return res.status(404).json({ error: 'Course not found.' });
+  const mod = course.modules.id(req.params.moduleId);
+  if (!mod) return res.status(404).json({ error: 'Module not found.' });
+  const ids = Array.isArray(req.body?.lessonIds) ? req.body.lessonIds.map(String) : null;
+  const current = mod.lessons.map(l => String(l._id));
+  // Must be exactly this module's lessons, each once — so nothing can be lost or duplicated.
+  if (!ids || ids.length !== current.length || new Set(ids).size !== ids.length || !ids.every(id => current.includes(id))) {
+    return res.status(400).json({ error: 'The lesson list has changed since you opened it — refresh and try again.' });
+  }
+  if (ids.every((id, i) => id === current[i])) return res.json(course); // nothing changed
+  const byId = Object.fromEntries(mod.lessons.map(l => [String(l._id), l.toObject()]));
+  mod.lessons = ids.map((id, i) => ({ ...byId[id], order: i }));
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
+  await course.save();
+  res.json(course);
+});
+
 router.post('/:id/modules/:moduleId/lessons', requireAuth, requireCourseStaff, lessonUpload, async (req, res) => {
   const course = await Course.findById(req.params.id);
   if (!course) return res.status(404).json({ error: 'Course not found.' });

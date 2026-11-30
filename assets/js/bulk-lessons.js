@@ -231,5 +231,115 @@ const PGCC_BULK_LESSONS = (() => {
     $('#bulkLessonsModal').classList.add('open');
   }
 
-  return { open, _titleFrom: titleFrom };
+  /* =========================================================
+     REORDER EXISTING LESSONS
+     ========================================================= */
+  const LESSON_ICON = { text: 'file-text', video: 'play-circle', pdf: 'file-earmark-pdf', doc: 'file-earmark-word', zip: 'file-earmark-zip', ppt: 'file-earmark-slides' };
+  let ro = null; // { courseId, moduleId, onDone, lessons: [{_id,title,contentType}], original: [ids], busy }
+
+  function buildReorder() {
+    build(); // shared styles
+    if (document.getElementById('reorderLessonsModal')) return;
+    const modal = document.createElement('div');
+    modal.className = 'd-modal-overlay';
+    modal.id = 'reorderLessonsModal';
+    modal.innerHTML = `
+      <div class="d-modal" style="max-width:620px;">
+        <div class="d-modal-head"><h3 id="roTitle">Reorder lessons</h3><button class="d-modal-close" id="roClose" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+        <p class="muted" style="font-size:12.5px;margin:0 0 10px;"><i class="bi bi-arrows-move"></i> Drag the lessons (or use ↑ ↓) into the order students should take them. The top lesson comes first.</p>
+        <div id="roList" style="max-height:56vh;overflow:auto;"></div>
+        <p id="roMsg" style="display:none;font-size:13px;margin:10px 0 0;color:#b3261e;"></p>
+        <div class="flex gap-8" style="margin-top:14px;">
+          <button class="btn btn-outline" id="roReset" style="flex:0 0 auto;"><i class="bi bi-arrow-counterclockwise"></i> Undo changes</button>
+          <button class="btn btn-primary" id="roSave" style="flex:1;" disabled><i class="bi bi-check2"></i> Save order</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    $('#roClose').addEventListener('click', () => closeReorder(false));
+    $('#roReset').addEventListener('click', () => {
+      if (!ro || ro.busy) return;
+      const byId = Object.fromEntries(ro.lessons.map(l => [l._id, l]));
+      ro.lessons = ro.original.map(id => byId[id]);
+      renderReorder();
+    });
+    $('#roSave').addEventListener('click', saveReorder);
+  }
+
+  const roChanged = () => ro && ro.lessons.some((l, i) => l._id !== ro.original[i]);
+
+  function renderReorder() {
+    const list = $('#roList');
+    const n = ro.lessons.length;
+    list.innerHTML = ro.lessons.map((l, i) => `
+      <div class="bl-row" draggable="${!ro.busy}" data-i="${i}">
+        <i class="bi bi-grip-vertical bl-handle" title="Drag to reorder"></i>
+        <div class="bl-arrows">
+          <button type="button" data-ro-up="${i}" aria-label="Move up" ${i === 0 || ro.busy ? 'disabled' : ''}><i class="bi bi-caret-up-fill"></i></button>
+          <button type="button" data-ro-down="${i}" aria-label="Move down" ${i === n - 1 || ro.busy ? 'disabled' : ''}><i class="bi bi-caret-down-fill"></i></button>
+        </div>
+        <span class="bl-no">${i + 1}</span>
+        <div class="bl-title"><b style="font-size:14px;">${esc(l.title)}</b>${ro.original.indexOf(l._id) !== i ? ' <span class="pill pill-amber" style="font-size:10.5px;">moved</span>' : ''}</div>
+        <i class="bi bi-${LESSON_ICON[l.contentType] || 'file-text'}" style="color:var(--green-700);" title="${esc(l.contentType)}"></i>
+      </div>`).join('');
+    $('#roSave').disabled = ro.busy || !roChanged();
+    $('#roReset').disabled = ro.busy || !roChanged();
+    const mv = (from, to) => {
+      if (to < 0 || to >= ro.lessons.length || from === to) return renderReorder();
+      const [x] = ro.lessons.splice(from, 1); ro.lessons.splice(to, 0, x); renderReorder();
+    };
+    list.querySelectorAll('[data-ro-up]').forEach(b => b.addEventListener('click', () => mv(+b.dataset.roUp, +b.dataset.roUp - 1)));
+    list.querySelectorAll('[data-ro-down]').forEach(b => b.addEventListener('click', () => mv(+b.dataset.roDown, +b.dataset.roDown + 1)));
+    let from = null;
+    list.querySelectorAll('.bl-row').forEach(row => {
+      row.addEventListener('dragstart', e => { from = +row.dataset.i; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(from)); } catch (x) {} });
+      row.addEventListener('dragend', () => { row.classList.remove('dragging'); list.querySelectorAll('.drop-before').forEach(r => r.classList.remove('drop-before')); });
+      row.addEventListener('dragover', e => { if (from === null) return; e.preventDefault(); list.querySelectorAll('.drop-before').forEach(r => r.classList.remove('drop-before')); row.classList.add('drop-before'); });
+      row.addEventListener('drop', e => { e.preventDefault(); if (from === null) return; const to = +row.dataset.i; mv(from, from < to ? to - 1 : to); from = null; });
+    });
+  }
+
+  async function saveReorder() {
+    if (!ro || ro.busy || !roChanged()) return;
+    ro.busy = true;
+    $('#roMsg').style.display = 'none';
+    const btn = $('#roSave');
+    btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
+    renderReorder();
+    try {
+      const course = await PGCC_AUTH.apiFetch(`/courses/${ro.courseId}/modules/${ro.moduleId}/lesson-order`, {
+        method: 'PUT', body: JSON.stringify({ lessonIds: ro.lessons.map(l => l._id) })
+      });
+      ro.onDone?.(course);
+      PGCC_UI.toast(PGCC_UI.role === 'admin' ? 'Lesson order saved — publish the course to show students' : 'Lesson order saved — waiting for admin approval', 'bi-sort-numeric-down');
+      ro.busy = false;
+      closeReorder(true);
+    } catch (err) {
+      ro.busy = false;
+      btn.innerHTML = '<i class="bi bi-check2"></i> Save order';
+      $('#roMsg').textContent = err.message; $('#roMsg').style.display = 'block';
+      renderReorder();
+    }
+  }
+
+  function closeReorder(force) {
+    if (!ro || ro.busy) return;
+    if (!force && roChanged() && !confirm('You have moved lessons but not saved. Close without saving?')) return;
+    $('#reorderLessonsModal').classList.remove('open');
+    ro = null;
+  }
+
+  /**
+   * @param {{ courseId, moduleId, moduleTitle, lessons: [{_id,title,contentType}], onDone: (updatedCourse) => void }} opts
+   */
+  function reorder({ courseId, moduleId, moduleTitle, lessons, onDone }) {
+    buildReorder();
+    ro = { courseId, moduleId, onDone, lessons: lessons.map(l => ({ _id: String(l._id), title: l.title, contentType: l.contentType })), original: lessons.map(l => String(l._id)), busy: false };
+    $('#roTitle').textContent = `Reorder lessons — ${moduleTitle}`;
+    $('#roMsg').style.display = 'none';
+    $('#roSave').innerHTML = '<i class="bi bi-check2"></i> Save order';
+    renderReorder();
+    $('#reorderLessonsModal').classList.add('open');
+  }
+
+  return { open, reorder, _titleFrom: titleFrom };
 })();

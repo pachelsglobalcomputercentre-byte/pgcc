@@ -848,6 +848,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="row-actions">
             <button class="icon-btn" data-edit-module="${m._id}" title="Edit module"><i class="bi bi-pencil"></i></button>
             <button class="icon-btn" data-quiz-module="${m._id}" title="Manage quiz"><i class="bi bi-patch-question"></i></button>
+            ${m.lessons.length > 1 ? `<button class="btn btn-outline btn-sm" data-reorder-lessons="${m._id}" title="Change the order of this module's lessons"><i class="bi bi-sort-numeric-down"></i> Reorder</button>` : ''}
             <button class="btn btn-outline btn-sm" data-bulk-lessons="${m._id}" title="Upload several lesson files at once"><i class="bi bi-files"></i> Upload many</button>
             <button class="icon-btn" data-add-lesson="${m._id}" title="Add lesson"><i class="bi bi-plus-lg"></i></button>
             <button class="icon-btn" data-delete-module="${m._id}" title="Delete module"><i class="bi bi-trash3"></i></button>
@@ -861,6 +862,16 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>`).join('');
 
     host.querySelectorAll('[data-add-lesson]').forEach(btn => btn.addEventListener('click', () => openLessonEditor(btn.dataset.addLesson, null)));
+    host.querySelectorAll('[data-reorder-lessons]').forEach(btn => btn.addEventListener('click', () => {
+      const mod = course.modules.find(x => x._id === btn.dataset.reorderLessons);
+      PGCC_BULK_LESSONS.reorder({
+        courseId: currentEditingCourseId, moduleId: mod._id, moduleTitle: mod.title, lessons: mod.lessons,
+        onDone: (updated) => {
+          liveCourses = (liveCourses || []).map(c => c._id === updated._id ? updated : c);
+          renderModules(updated); renderCourseStatusBanner(updated); loadCourses();
+        }
+      });
+    }));
     host.querySelectorAll('[data-bulk-lessons]').forEach(btn => btn.addEventListener('click', () => {
       const mod = course.modules.find(x => x._id === btn.dataset.bulkLessons);
       PGCC_BULK_LESSONS.open({
