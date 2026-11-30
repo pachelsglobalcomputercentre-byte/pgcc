@@ -831,6 +831,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderModules(course) {
     const host = document.querySelector('#modulesList');
+    const rmBtn = document.querySelector('#reorderModulesBtn');
+    if (rmBtn) {
+      rmBtn.style.display = (course.modules || []).length > 1 ? '' : 'none';
+      rmBtn.onclick = () => PGCC_BULK_LESSONS.reorderModules({
+        courseId: course._id, modules: course.modules,
+        onDone: (updated) => {
+          liveCourses = (liveCourses || []).map(c => c._id === updated._id ? updated : c);
+          renderModules(updated); renderCourseStatusBanner(updated); loadCourses();
+        }
+      });
+    }
     if (!course.modules || !course.modules.length) {
       host.innerHTML = `<div class="empty-state"><div class="ic"><i class="bi bi-collection"></i></div><h4>No modules yet</h4><p class="muted">Add your first module to start building this course.</p></div>`;
       return;

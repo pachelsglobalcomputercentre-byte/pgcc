@@ -246,7 +246,7 @@ const PGCC_BULK_LESSONS = (() => {
     modal.innerHTML = `
       <div class="d-modal" style="max-width:620px;">
         <div class="d-modal-head"><h3 id="roTitle">Reorder lessons</h3><button class="d-modal-close" id="roClose" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
-        <p class="muted" style="font-size:12.5px;margin:0 0 10px;"><i class="bi bi-arrows-move"></i> Drag the lessons (or use ↑ ↓) into the order students should take them. The top lesson comes first.</p>
+        <p class="muted" id="roHint" style="font-size:12.5px;margin:0 0 10px;"></p>
         <div id="roList" style="max-height:56vh;overflow:auto;"></div>
         <p id="roMsg" style="display:none;font-size:13px;margin:10px 0 0;color:#b3261e;"></p>
         <div class="flex gap-8" style="margin-top:14px;">
@@ -278,8 +278,8 @@ const PGCC_BULK_LESSONS = (() => {
           <button type="button" data-ro-down="${i}" aria-label="Move down" ${i === n - 1 || ro.busy ? 'disabled' : ''}><i class="bi bi-caret-down-fill"></i></button>
         </div>
         <span class="bl-no">${i + 1}</span>
-        <div class="bl-title"><b style="font-size:14px;">${esc(l.title)}</b>${ro.original.indexOf(l._id) !== i ? ' <span class="pill pill-amber" style="font-size:10.5px;">moved</span>' : ''}</div>
-        <i class="bi bi-${LESSON_ICON[l.contentType] || 'file-text'}" style="color:var(--green-700);" title="${esc(l.contentType)}"></i>
+        <div class="bl-title"><b style="font-size:14px;">${esc(l.title)}</b>${ro.original.indexOf(l._id) !== i ? ' <span class="pill pill-amber" style="font-size:10.5px;">moved</span>' : ''}${l.meta ? `<div class="bl-meta">${esc(l.meta)}</div>` : ''}</div>
+        <i class="bi bi-${l.icon}" style="color:var(--green-700);"></i>
       </div>`).join('');
     $('#roSave').disabled = ro.busy || !roChanged();
     $('#roReset').disabled = ro.busy || !roChanged();
@@ -306,11 +306,11 @@ const PGCC_BULK_LESSONS = (() => {
     btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
     renderReorder();
     try {
-      const course = await PGCC_AUTH.apiFetch(`/courses/${ro.courseId}/modules/${ro.moduleId}/lesson-order`, {
-        method: 'PUT', body: JSON.stringify({ lessonIds: ro.lessons.map(l => l._id) })
+      const course = await PGCC_AUTH.apiFetch(ro.endpoint, {
+        method: 'PUT', body: JSON.stringify({ [ro.bodyKey]: ro.lessons.map(l => l._id) })
       });
       ro.onDone?.(course);
-      PGCC_UI.toast(PGCC_UI.role === 'admin' ? 'Lesson order saved — publish the course to show students' : 'Lesson order saved — waiting for admin approval', 'bi-sort-numeric-down');
+      PGCC_UI.toast(PGCC_UI.role === 'admin' ? `${ro.noun} order saved — publish the course to show students` : `${ro.noun} order saved — waiting for admin approval`, 'bi-sort-numeric-down');
       ro.busy = false;
       closeReorder(true);
     } catch (err) {
@@ -323,7 +323,7 @@ const PGCC_BULK_LESSONS = (() => {
 
   function closeReorder(force) {
     if (!ro || ro.busy) return;
-    if (!force && roChanged() && !confirm('You have moved lessons but not saved. Close without saving?')) return;
+    if (!force && roChanged() && !confirm(`You have moved ${ro.noun.toLowerCase()}s but not saved. Close without saving?`)) return;
     $('#reorderLessonsModal').classList.remove('open');
     ro = null;
   }
@@ -331,15 +331,36 @@ const PGCC_BULK_LESSONS = (() => {
   /**
    * @param {{ courseId, moduleId, moduleTitle, lessons: [{_id,title,contentType}], onDone: (updatedCourse) => void }} opts
    */
-  function reorder({ courseId, moduleId, moduleTitle, lessons, onDone }) {
+  function startReorder({ title, hint, items, endpoint, bodyKey, noun, onDone }) {
     buildReorder();
-    ro = { courseId, moduleId, onDone, lessons: lessons.map(l => ({ _id: String(l._id), title: l.title, contentType: l.contentType })), original: lessons.map(l => String(l._id)), busy: false };
-    $('#roTitle').textContent = `Reorder lessons — ${moduleTitle}`;
+    ro = { onDone, endpoint, bodyKey, noun, lessons: items, original: items.map(x => x._id), busy: false };
+    $('#roTitle').textContent = title;
+    $('#roHint').innerHTML = hint;
     $('#roMsg').style.display = 'none';
     $('#roSave').innerHTML = '<i class="bi bi-check2"></i> Save order';
     renderReorder();
     $('#reorderLessonsModal').classList.add('open');
   }
 
-  return { open, reorder, _titleFrom: titleFrom };
+  /** Reorder the lessons of one module. */
+  function reorder({ courseId, moduleId, moduleTitle, lessons, onDone }) {
+    startReorder({
+      title: `Reorder lessons — ${moduleTitle}`,
+      hint: '<i class="bi bi-arrows-move"></i> Drag the lessons (or use ↑ ↓) into the order students should take them. The top lesson comes first.',
+      items: lessons.map(l => ({ _id: String(l._id), title: l.title, icon: LESSON_ICON[l.contentType] || 'file-text' })),
+      endpoint: `/courses/${courseId}/modules/${moduleId}/lesson-order`, bodyKey: 'lessonIds', noun: 'Lesson', onDone
+    });
+  }
+
+  /** Reorder the modules of a course. */
+  function reorderModules({ courseId, modules, onDone }) {
+    startReorder({
+      title: 'Reorder modules',
+      hint: '<i class="bi bi-arrows-move"></i> Drag the modules (or use ↑ ↓). Students open modules one after another, so the top module comes first and each one unlocks after the module above it. Each module keeps its own "opens in week" setting.',
+      items: modules.map(m => ({ _id: String(m._id), title: m.title, icon: 'collection', meta: `${m.lessons.length} lesson${m.lessons.length === 1 ? '' : 's'} · opens in week ${m.unlockWeek || 1}${m.quiz?.enabled ? ' · has a quiz' : ''}` })),
+      endpoint: `/courses/${courseId}/module-order`, bodyKey: 'moduleIds', noun: 'Module', onDone
+    });
+  }
+
+  return { open, reorder, reorderModules, _titleFrom: titleFrom };
 })();

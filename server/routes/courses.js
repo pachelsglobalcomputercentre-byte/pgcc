@@ -187,6 +187,25 @@ function checkLessonFile(req, res, next) {
 }
 const lessonUpload = [parseLessonFile, checkLessonFile, storeLessonFile];
 
+/* PUT /:id/module-order — { moduleIds: [every module id of the course, in the new order] }
+   Modules unlock one after another, so this also changes which module
+   opens next for students. Their finished lessons and quiz passes are kept. */
+router.put('/:id/module-order', requireAuth, requireCourseStaff, async (req, res) => {
+  const course = await Course.findById(req.params.id);
+  if (!course) return res.status(404).json({ error: 'Course not found.' });
+  const ids = Array.isArray(req.body?.moduleIds) ? req.body.moduleIds.map(String) : null;
+  const current = course.modules.map(m => String(m._id));
+  if (!ids || ids.length !== current.length || new Set(ids).size !== ids.length || !ids.every(id => current.includes(id))) {
+    return res.status(400).json({ error: 'The module list has changed since you opened it — refresh and try again.' });
+  }
+  if (ids.every((id, i) => id === current[i])) return res.json(course); // nothing changed
+  const byId = Object.fromEntries(course.modules.map(m => [String(m._id), m.toObject()]));
+  course.modules = ids.map((id, i) => ({ ...byId[id], order: i }));
+  course.status = 'draft'; course.lastEditedBy = editorStamp(req.user);
+  await course.save();
+  res.json(course);
+});
+
 /* PUT /:id/modules/:moduleId/lesson-order — { lessonIds: [every lesson id of the module, in the new order] }
    (Its own path, so it can never be mistaken for ".../lessons/:lessonId".) */
 router.put('/:id/modules/:moduleId/lesson-order', requireAuth, requireCourseStaff, async (req, res) => {

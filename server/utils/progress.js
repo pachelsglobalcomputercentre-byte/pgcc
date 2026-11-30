@@ -32,7 +32,9 @@ async function computeModuleProgress(course, app) {
 
     const sequentialLocked = !unlockedSoFar;
     const dripLocked = weeksSinceEnroll < (m.unlockWeek || 1);
-    const locked = sequentialLocked || dripLocked;
+    // A module the student has already finished never locks again (e.g. after
+    // the admin moves an unfinished module above it).
+    const locked = !moduleComplete && (sequentialLocked || dripLocked);
 
     if (!moduleComplete) unlockedSoFar = false;
     return {

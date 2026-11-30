@@ -142,6 +142,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderContent() {
     const course = currentCourse();
     $('#addModuleBtn').disabled = !course;
+    const rmBtn = $('#reorderModulesBtn');
+    rmBtn.style.display = course && course.modules.length > 1 ? '' : 'none';
+    rmBtn.onclick = () => PGCC_BULK_LESSONS.reorderModules({ courseId: course._id, modules: course.modules, onDone: replaceCourse });
     if (!course) {
       $('#contentStatusBanner').innerHTML = '';
       $('#contentModules').innerHTML = empty('bi-journal-x', 'No courses assigned yet', 'Ask the admin to assign your course to you.');
