@@ -53,6 +53,7 @@ router.post('/login', authLimiter, async (req, res) => {
 
   const match = await bcrypt.compare(passkey, user.passwordHash);
   if (!match) return res.status(401).json({ error: 'Invalid email or passkey.' });
+  if (user.status === 'suspended') return res.status(403).json({ error: 'Your account has been paused. Please contact the school admin.' });
 
   if (user.role === 'admin') {
     const code = String(Math.floor(100000 + Math.random() * 900000)); // 6 digits

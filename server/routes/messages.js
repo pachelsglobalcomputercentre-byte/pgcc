@@ -35,7 +35,7 @@ async function contactsFor(reqUser) {
   if (reqUser.role === 'student') {
     const course = await studentCourse(reqUser.uid);
     if (!course) return [];
-    const tutors = await User.find({ role: 'instructor', assignedCourses: course }).select('name profileImage');
+    const tutors = await User.find({ role: 'instructor', assignedCourses: course, status: { $ne: 'suspended' } }).select('name profileImage');
     return tutors.map(t => ({ userId: String(t._id), name: t.name, profileImage: t.profileImage || '', role: 'instructor', course }));
   }
   const me = await User.findById(reqUser.uid).select('assignedCourses');

@@ -1,17 +1,26 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
-/** Requires a valid login token. Attaches { uid, role, name } to req.user. */
-function requireAuth(req, res, next) {
+/** Requires a valid login token. Attaches { uid, role, name } to req.user.
+    Also checks the account still exists and isn't paused, so deleting or
+    pausing someone (e.g. a tutor) takes effect immediately, not only when
+    their 12-hour login token runs out. */
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Not logged in.' });
 
+  let decoded;
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
-    next();
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch (err) {
-    res.status(401).json({ error: 'Session expired or invalid — please log in again.' });
+    return res.status(401).json({ error: 'Session expired or invalid — please log in again.' });
   }
+  const account = await User.findById(decoded.uid).select('status role').lean();
+  if (!account) return res.status(401).json({ error: 'This account no longer exists.' });
+  if (account.status === 'suspended') return res.status(401).json({ error: 'Your account has been paused. Please contact the school admin.' });
+  req.user = { ...decoded, role: account.role };
+  next();
 }
 
 /** Use after requireAuth. Blocks anyone whose role doesn't match.

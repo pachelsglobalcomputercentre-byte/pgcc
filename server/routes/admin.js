@@ -201,6 +201,35 @@ router.get('/instructors', requireAuth, requireRole('admin'), async (req, res) =
   res.json(instructors);
 });
 
+/* PATCH /api/admin/instructors/:id/status — { status: 'active' | 'suspended' }
+   Pausing blocks login straight away (see requireAuth); resuming restores it. */
+router.patch('/instructors/:id/status', requireAuth, requireRole('admin'), async (req, res) => {
+  const status = req.body?.status;
+  if (!['active', 'suspended'].includes(status)) return res.status(400).json({ error: 'Status must be active or suspended.' });
+  const user = await User.findOneAndUpdate(
+    { _id: req.params.id, role: 'instructor' },
+    { status, suspendedAt: status === 'suspended' ? new Date() : null },
+    { new: true }
+  ).select('-passwordHash');
+  if (!user) return res.status(404).json({ error: 'Tutor not found.' });
+  res.json(user);
+});
+
+/* DELETE /api/admin/instructors/:id — permanently removes the tutor's login
+   and their private chats. Course content, grades and attendance they
+   recorded stay (they belong to the school and the students). */
+router.delete('/instructors/:id', requireAuth, requireRole('admin'), async (req, res) => {
+  const user = await User.findOne({ _id: req.params.id, role: 'instructor' });
+  if (!user) return res.status(404).json({ error: 'Tutor not found.' });
+  const Conversation = require('../models/Conversation');
+  const Message = require('../models/Message');
+  const convs = await Conversation.find({ instructorId: user._id }).select('_id');
+  const removedMessages = (await Message.deleteMany({ conversationId: { $in: convs.map(c => c._id) } })).deletedCount;
+  await Conversation.deleteMany({ instructorId: user._id });
+  await user.deleteOne();
+  res.json({ success: true, removedConversations: convs.length, removedMessages });
+});
+
 /* PUT /api/admin/instructors/:id — { assignedCourses: [course titles], name? } */
 router.put('/instructors/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const user = await User.findOne({ _id: req.params.id, role: 'instructor' });

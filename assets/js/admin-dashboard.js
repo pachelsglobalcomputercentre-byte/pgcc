@@ -283,19 +283,48 @@ document.addEventListener('DOMContentLoaded', () => {
       const studentsIn = title => (liveStudents || []).filter(st => st.course === title).length;
       instBody.innerHTML = liveInstructors.map(i => {
         const courses = i.assignedCourses || [];
+        const paused = i.status === 'suspended';
         return `
-        <tr><td><div class="td-person"><img src="${i.profileImage ? resolveUploadUrl(i.profileImage) : FALLBACK_IMG}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"><div><b>${escHtml(i.name)}</b><span>${escHtml(i.email)}</span></div></div></td>
+        <tr style="${paused ? 'opacity:.72;' : ''}"><td><div class="td-person"><img src="${i.profileImage ? resolveUploadUrl(i.profileImage) : FALLBACK_IMG}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"><div><b>${escHtml(i.name)}</b><span>${escHtml(i.email)}</span></div></div></td>
         <td>${courses.length ? courses.map(c => `<span class="pill pill-outline" style="font-size:11px;margin:2px;">${escHtml(c)}</span>`).join('') : '<span class="pill pill-amber" style="font-size:11px;">No course assigned</span>'}</td>
         <td>${courses.reduce((t, c) => t + studentsIn(c), 0)}</td>
-        <td>${new Date(i.createdAt).toLocaleDateString()}</td>
-        <td class="row-actions"><button class="btn btn-outline btn-sm" data-assign-tutor="${i._id}"><i class="bi bi-journal-check"></i> Assign courses</button></td></tr>`;
+        <td>${paused ? `<span class="pill pill-coral" title="Paused ${i.suspendedAt ? new Date(i.suspendedAt).toLocaleDateString() : ''}"><i class="bi bi-pause-circle"></i> Paused</span>` : '<span class="pill pill-green">Active</span>'}<br><span class="muted" style="font-size:11px;">Joined ${new Date(i.createdAt).toLocaleDateString()}</span></td>
+        <td class="row-actions" style="white-space:nowrap;">
+          <button class="btn btn-outline btn-sm" data-assign-tutor="${i._id}" title="Add, change or remove this tutor's courses"><i class="bi bi-journal-check"></i> Edit courses</button>
+          <button class="btn btn-outline btn-sm" data-pause-tutor="${i._id}" title="${paused ? 'Let this tutor log in again' : 'Stop this tutor logging in (can be undone)'}"><i class="bi bi-${paused ? 'play-circle' : 'pause-circle'}"></i> ${paused ? 'Resume' : 'Pause'}</button>
+          <button class="icon-btn" data-delete-tutor="${i._id}" title="Delete tutor permanently"><i class="bi bi-trash3"></i></button>
+        </td></tr>`;
       }).join('') ||
         `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-person-workspace"></i></div><h4>No tutors yet</h4></div></td></tr>`;
       instBody.querySelectorAll('[data-assign-tutor]').forEach(b => b.addEventListener('click', () => openAssignTutor(b.dataset.assignTutor)));
+      instBody.querySelectorAll('[data-pause-tutor]').forEach(b => b.addEventListener('click', () => toggleTutorPause(b.dataset.pauseTutor)));
+      instBody.querySelectorAll('[data-delete-tutor]').forEach(b => b.addEventListener('click', () => deleteTutor(b.dataset.deleteTutor)));
     } catch (err) {
       console.warn('Could not load instructors:', err.message);
       if (instBody) instBody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div><h4>Could not load — is the backend running?</h4></div></td></tr>`;
     }
+  }
+
+  async function toggleTutorPause(id) {
+    const t = liveInstructors.find(x => x._id === id);
+    if (!t) return;
+    const pausing = t.status !== 'suspended';
+    if (pausing && !confirm(`Pause ${t.name}?\n\nThey will be logged out and cannot log in until you resume them. Their courses, grades and messages are kept.`)) return;
+    try {
+      await PGCC_AUTH.apiFetch(`/admin/instructors/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: pausing ? 'suspended' : 'active' }) });
+      PGCC_UI.toast(pausing ? `${t.name} paused — they can no longer log in` : `${t.name} can log in again`, pausing ? 'bi-pause-circle' : 'bi-play-circle');
+      loadInstructors();
+    } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+  }
+  async function deleteTutor(id) {
+    const t = liveInstructors.find(x => x._id === id);
+    if (!t) return;
+    if (!confirm(`Delete ${t.name} permanently?\n\nTheir login and their private chats with students are deleted and cannot be recovered. Lessons, grades and attendance they recorded are kept.\n\nTip: use "Pause" instead if they might come back.`)) return;
+    try {
+      const r = await PGCC_AUTH.apiFetch(`/admin/instructors/${id}`, { method: 'DELETE' });
+      PGCC_UI.toast(`${t.name} deleted${r.removedConversations ? ` (${r.removedConversations} chat${r.removedConversations === 1 ? '' : 's'} removed)` : ''}`, 'bi-trash3');
+      loadInstructors(); loadOverview();
+    } catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
   }
 
   // Course checkboxes, shared by "Add Instructor" and "Assign courses".
@@ -307,7 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function openAssignTutor(id) {
     const tutor = liveInstructors.find(x => x._id === id);
     if (!tutor) return;
-    document.querySelector('#assignTutorTitle').textContent = `Courses for ${tutor.name}`;
+    document.querySelector('#assignTutorTitle').textContent = `Courses for ${tutor.name}`; // tick as many as they teach
     document.querySelector('#assignTutorCourses').innerHTML = courseCheckboxes(tutor.assignedCourses || []);
     document.querySelector('#assignTutorMsg').style.display = 'none';
     const btn = document.querySelector('#assignTutorSave');
