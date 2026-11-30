@@ -11,6 +11,7 @@ const QuizAttempt = require('../models/QuizAttempt');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { assignedCourseTitles } = require('../utils/staff');
 const { computeModuleProgress } = require('../utils/progress');
+const upload = require('../middleware/upload');
 
 /* =========================================================
    TUTOR (INSTRUCTOR) PORTAL API
@@ -92,6 +93,14 @@ async function metricsFor(rows) {
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/* PUT /api/instructor/profile-photo — the tutor changes their own photo.
+   Only the photo: name, department and courses are set by the admin. */
+router.put('/profile-photo', ...upload.single('image', { image: { label: 'Profile photo', types: ['image/jpeg', 'image/png', 'image/webp'], typesHint: 'must be a JPG, PNG or WebP image', maxBytes: 2 * 1024 * 1024 } }), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Choose a photo to upload.' });
+  const user = await User.findByIdAndUpdate(req.user.uid, { profileImage: req.file.url }, { new: true }).select('-passwordHash');
+  res.json(user);
+});
 
 /* GET /api/instructor/courses — the tutor's courses in full (for the content editor) */
 router.get('/courses', async (req, res) => {

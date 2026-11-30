@@ -47,6 +47,7 @@
       <a href="#reports" class="side-link" data-section="reports"><i class="bi bi-bar-chart-line"></i><span>Reports</span></a>
 
       <div class="side-group-label">Account</div>
+      <a href="#my-profile" class="side-link" data-section="my-profile"><i class="bi bi-person-circle"></i><span>My Profile</span></a>
       <a href="../index.html" class="side-link"><i class="bi bi-box-arrow-left"></i><span>Visit Main Site</span></a>
     </nav>
     <div class="sidebar-foot">
@@ -246,6 +247,27 @@
       <section class="dash-section" id="reports">
         <div class="dash-head"><div><h1>Reports</h1><p class="muted">Each of your courses at a glance.</p></div></div>
         <div id="reportsGrid"></div>
+      </section>
+
+      <!-- ============ MY PROFILE ============ -->
+      <section class="dash-section" id="my-profile">
+        <div class="dash-head"><div><h1>My Profile</h1><p class="muted">Your photo is yours to change. Your name, department and courses are set by the school admin.</p></div></div>
+        <div class="panel" style="max-width:760px;">
+          <div class="flex items-center gap-16" style="flex-wrap:wrap;margin-bottom:22px;">
+            <img id="tProfilePhoto" src="" alt="Your profile photo" style="width:112px;height:112px;border-radius:50%;object-fit:cover;border:3px solid var(--green-100);cursor:zoom-in;" title="Click to enlarge">
+            <div>
+              <h2 id="tProfileName" style="margin:0 0 4px;font-size:22px;"></h2>
+              <span class="pill pill-green" id="tProfileDept"></span>
+              <div style="margin-top:12px;" class="flex gap-8">
+                <button class="btn btn-primary btn-sm" id="tChangePhotoBtn"><i class="bi bi-camera"></i> Change photo</button>
+                <input type="file" id="tPhotoInput" accept="image/jpeg,image/png,image/webp" hidden>
+              </div>
+              <p class="hint" style="margin:6px 0 0;">JPG, PNG or WebP, up to 2MB.</p>
+            </div>
+          </div>
+          <div class="grid grid-2" style="gap:16px;" id="tProfileDetails"></div>
+          <p class="muted" style="font-size:12.5px;margin:18px 0 0;"><i class="bi bi-info-circle"></i> Need your name, department, phone or courses changed? Message the school admin.</p>
+        </div>
       </section>
 
     </div>

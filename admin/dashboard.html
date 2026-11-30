@@ -638,7 +638,12 @@ Correct Answer: A</pre>
 
 <div class="d-modal-overlay" id="assignTutorModal">
   <div class="d-modal">
-    <div class="d-modal-head"><h3 id="assignTutorTitle">Assign courses</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <div class="d-modal-head"><h3 id="assignTutorTitle">Edit tutor</h3><button class="d-modal-close" data-modal-close><i class="bi bi-x-lg"></i></button></div>
+    <div class="form-row">
+      <div class="form-field"><label>Department</label><input class="form-control" id="editTutorDept" maxlength="120" list="tutorDeptList" placeholder="e.g. Software Engineering"></div>
+      <div class="form-field"><label>Phone</label><input class="form-control" id="editTutorPhone" maxlength="40"></div>
+    </div>
+    <label style="display:block;font-size:13.5px;font-weight:700;margin-bottom:6px;">Courses</label>
     <p class="muted" style="font-size:13px;margin-bottom:10px;">Tick every course this tutor teaches — you can choose more than one. They manage students, attendance, assignments and grading for these courses, and can propose lesson and exam changes for you to approve.</p>
     <div id="assignTutorCourses" style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md);padding:6px 12px;margin-bottom:14px;"></div>
     <p id="assignTutorMsg" style="display:none;color:var(--coral);font-size:13px;"></p>
@@ -652,7 +657,8 @@ Correct Answer: A</pre>
     <form id="addInstructorForm">
       <div class="form-field"><label>Full Name</label><input class="form-control" name="name" required></div>
       <div class="form-row"><div class="form-field"><label>Login Email</label><input type="email" class="form-control" name="email" required></div><div class="form-field"><label>Phone</label><input class="form-control" name="phone"></div></div>
-      <div class="form-field"><label>Department</label><input class="form-control" name="department" placeholder="e.g. Software Engineering"></div>
+      <div class="form-field"><label>Department</label><input class="form-control" name="department" maxlength="120" list="tutorDeptList" placeholder="e.g. Software Engineering"><p class="hint">Shown on the tutor's profile. Only you can change it.</p></div>
+      <datalist id="tutorDeptList"></datalist>
       <div class="form-field">
         <label>Passkey <span class="muted" style="font-weight:400;">(leave blank to auto-generate)</span></label>
         <div class="flex gap-8"><input class="form-control" name="passkey" id="instructorPasskeyInput" placeholder="e.g. 2468-44-5GF-81TP">

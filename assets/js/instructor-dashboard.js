@@ -715,6 +715,49 @@ document.addEventListener('DOMContentLoaded', () => {
     PGCC_CHAT.openWith(userId);
   }
 
+  /* =========================================================
+     MY PROFILE (photo is editable; the rest is set by the admin)
+     ========================================================= */
+  let profile = null;
+  function renderProfile() {
+    if (!profile) return;
+    const photo = profile.profileImage ? resolveUploadUrl(profile.profileImage) : FALLBACK_IMG;
+    const img = $('#tProfilePhoto');
+    img.src = photo; img.onerror = () => { img.onerror = null; img.src = FALLBACK_IMG; };
+    $('#tProfileName').textContent = profile.name || '';
+    $('#tProfileDept').textContent = profile.department || 'No department set yet';
+    const row = (label, value, note) => `<div><span class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:2px;">${label}</span><b style="font-size:14.5px;">${value || '—'}</b>${note ? `<span class="muted" style="display:block;font-size:11.5px;">${note}</span>` : ''}</div>`;
+    $('#tProfileDetails').innerHTML =
+      row('Email (login)', esc(profile.email)) +
+      row('Phone', esc(profile.phone)) +
+      row('Department', esc(profile.department), 'Assigned by the school admin') +
+      row('Joined', fmtDate(profile.createdAt)) +
+      `<div style="grid-column:1/-1;">${row('Courses I teach', (profile.assignedCourses || []).length ? profile.assignedCourses.map(c => `<span class="pill pill-outline" style="margin:2px;">${esc(c)}</span>`).join('') : 'None yet', 'Assigned by the school admin')}</div>`;
+  }
+  document.addEventListener('pgcc:profile-loaded', e => { profile = e.detail; renderProfile(); });
+  $('#tProfilePhoto').addEventListener('click', () => PGCC_UI.openImageLightbox($('#tProfilePhoto').src));
+  $('#tChangePhotoBtn').addEventListener('click', () => $('#tPhotoInput').click());
+  $('#tPhotoInput').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toastErr(new Error('Please choose a JPG, PNG or WebP image.'));
+    if (file.size > 2 * 1024 * 1024) return toastErr(new Error('That photo is too large — the limit is 2MB.'));
+    const fd = new FormData();
+    fd.append('image', file);
+    try {
+      const updated = await busy($('#tChangePhotoBtn'), () => formFetch('/instructor/profile-photo', 'PUT', fd));
+      profile = updated;
+      // Update the sidebar/topbar and the saved session straight away.
+      PGCC_UI.user.avatar = resolveUploadUrl(updated.profileImage);
+      const s = PGCC_AUTH.session();
+      if (s) { s.profileImage = updated.profileImage; localStorage.setItem(PGCC_AUTH.activeKey, JSON.stringify(s)); }
+      PGCC_UI.fillUser();
+      renderProfile();
+      PGCC_UI.toast('Profile photo updated', 'bi-camera');
+    } catch (err) { toastErr(err); }
+  });
+
   /* ---------- boot ---------- */
   (async () => {
     await loadSummary();

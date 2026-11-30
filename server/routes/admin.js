@@ -242,7 +242,9 @@ router.put('/instructors/:id', requireAuth, requireRole('admin'), async (req, re
     if (found.length !== titles.length) return res.status(400).json({ error: 'One or more of those courses no longer exist.' });
     user.assignedCourses = titles;
   }
-  if (b.name && String(b.name).trim()) user.name = String(b.name).trim();
+  if (b.name && String(b.name).trim()) user.name = String(b.name).trim().slice(0, 120);
+  if (b.department !== undefined) user.department = String(b.department).trim().slice(0, 120);
+  if (b.phone !== undefined) user.phone = String(b.phone).trim().slice(0, 40);
   await user.save();
   const out = user.toObject(); delete out.passwordHash;
   res.json(out);
@@ -262,7 +264,10 @@ router.post('/instructors', requireAuth, requireRole('admin'), async (req, res) 
     const found = await Course.find({ title: { $in: b.assignedCourses.map(String) } }).select('title');
     assignedCourses = found.map(c => c.title);
   }
-  const user = await User.create({ email: b.email.toLowerCase().trim(), passwordHash, role: 'instructor', name: b.name, assignedCourses });
+  const user = await User.create({
+    email: b.email.toLowerCase().trim(), passwordHash, role: 'instructor', name: String(b.name).trim().slice(0, 120), assignedCourses,
+    department: String(b.department || '').trim().slice(0, 120), phone: String(b.phone || '').trim().slice(0, 40)
+  });
 
   res.status(201).json({ success: true, officialEmail: user.email, passkey: finalPasskey });
 });

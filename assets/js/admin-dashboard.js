@@ -285,18 +285,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const courses = i.assignedCourses || [];
         const paused = i.status === 'suspended';
         return `
-        <tr style="${paused ? 'opacity:.72;' : ''}"><td><div class="td-person"><img src="${i.profileImage ? resolveUploadUrl(i.profileImage) : FALLBACK_IMG}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"><div><b>${escHtml(i.name)}</b><span>${escHtml(i.email)}</span></div></div></td>
+        <tr style="${paused ? 'opacity:.72;' : ''}"><td><div class="td-person"><img src="${i.profileImage ? resolveUploadUrl(i.profileImage) : FALLBACK_IMG}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"><div><b>${escHtml(i.name)}</b><span>${escHtml(i.email)}</span><span style="display:block;font-size:11.5px;color:${i.department ? 'var(--green-700)' : 'var(--ink-soft)'};">${i.department ? '<i class="bi bi-diagram-3"></i> ' + escHtml(i.department) : 'No department set'}</span></div></div></td>
         <td>${courses.length ? courses.map(c => `<span class="pill pill-outline" style="font-size:11px;margin:2px;">${escHtml(c)}</span>`).join('') : '<span class="pill pill-amber" style="font-size:11px;">No course assigned</span>'}</td>
         <td>${courses.reduce((t, c) => t + studentsIn(c), 0)}</td>
         <td>${paused ? `<span class="pill pill-coral" title="Paused ${i.suspendedAt ? new Date(i.suspendedAt).toLocaleDateString() : ''}"><i class="bi bi-pause-circle"></i> Paused</span>` : '<span class="pill pill-green">Active</span>'}<br><span class="muted" style="font-size:11px;">Joined ${new Date(i.createdAt).toLocaleDateString()}</span></td>
         <td class="row-actions" style="white-space:nowrap;">
-          <button class="btn btn-outline btn-sm" data-assign-tutor="${i._id}" title="Add, change or remove this tutor's courses"><i class="bi bi-journal-check"></i> Edit courses</button>
+          <button class="btn btn-outline btn-sm" data-assign-tutor="${i._id}" title="Change department, phone and courses"><i class="bi bi-pencil-square"></i> Edit</button>
           <button class="btn btn-outline btn-sm" data-pause-tutor="${i._id}" title="${paused ? 'Let this tutor log in again' : 'Stop this tutor logging in (can be undone)'}"><i class="bi bi-${paused ? 'play-circle' : 'pause-circle'}"></i> ${paused ? 'Resume' : 'Pause'}</button>
           <button class="icon-btn" data-delete-tutor="${i._id}" title="Delete tutor permanently"><i class="bi bi-trash3"></i></button>
         </td></tr>`;
       }).join('') ||
         `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-person-workspace"></i></div><h4>No tutors yet</h4></div></td></tr>`;
       instBody.querySelectorAll('[data-assign-tutor]').forEach(b => b.addEventListener('click', () => openAssignTutor(b.dataset.assignTutor)));
+      // Department suggestions: ones already in use + course categories.
+      const depts = [...new Set([...liveInstructors.map(i => i.department), ...(liveCourses || []).map(c => c.category)].filter(Boolean))].sort();
+      const dl = document.querySelector('#tutorDeptList');
+      if (dl) dl.innerHTML = depts.map(d => `<option value="${escHtml(d)}">`).join('');
       instBody.querySelectorAll('[data-pause-tutor]').forEach(b => b.addEventListener('click', () => toggleTutorPause(b.dataset.pauseTutor)));
       instBody.querySelectorAll('[data-delete-tutor]').forEach(b => b.addEventListener('click', () => deleteTutor(b.dataset.deleteTutor)));
     } catch (err) {
@@ -336,8 +340,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function openAssignTutor(id) {
     const tutor = liveInstructors.find(x => x._id === id);
     if (!tutor) return;
-    document.querySelector('#assignTutorTitle').textContent = `Courses for ${tutor.name}`; // tick as many as they teach
-    document.querySelector('#assignTutorCourses').innerHTML = courseCheckboxes(tutor.assignedCourses || []);
+    document.querySelector('#assignTutorTitle').textContent = `Edit ${tutor.name}`;
+    document.querySelector('#editTutorDept').value = tutor.department || '';
+    document.querySelector('#editTutorPhone').value = tutor.phone || '';
+    document.querySelector('#assignTutorCourses').innerHTML = courseCheckboxes(tutor.assignedCourses || []); // tick as many as they teach
     document.querySelector('#assignTutorMsg').style.display = 'none';
     const btn = document.querySelector('#assignTutorSave');
     btn.onclick = async () => {
@@ -345,8 +351,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const original = btn.innerHTML;
       btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
       try {
-        await PGCC_AUTH.apiFetch(`/admin/instructors/${id}`, { method: 'PUT', body: JSON.stringify({ assignedCourses }) });
-        PGCC_UI.toast(`${tutor.name} now teaches ${assignedCourses.length ? assignedCourses.join(', ') : 'no courses'}`, 'bi-journal-check');
+        const department = document.querySelector('#editTutorDept').value.trim();
+        const phone = document.querySelector('#editTutorPhone').value.trim();
+        await PGCC_AUTH.apiFetch(`/admin/instructors/${id}`, { method: 'PUT', body: JSON.stringify({ assignedCourses, department, phone }) });
+        PGCC_UI.toast(`${tutor.name} saved — ${department || 'no department'} · ${assignedCourses.length ? assignedCourses.join(', ') : 'no courses'}`, 'bi-check2-circle');
         document.querySelector('#assignTutorModal').classList.remove('open');
         loadInstructors();
       } catch (err) {

@@ -8,10 +8,14 @@ const PGCC_UI = {
   init(role) {
     PGCC_AUTH.requireRole(role);
     this.role = role;
-    this.user = { ...PGCC_DATA.currentUser[role] };
+    // Start from the real login (never demo data); the server profile below fills in the rest.
     const session = PGCC_AUTH.session();
-    if (session?.name) this.user.name = session.name; // real name from the server, once logged in for real
-    if (session?.profileImage) this.user.avatar = resolveUploadUrl(session.profileImage);
+    this.user = {
+      name: session?.name || '',
+      avatar: session?.profileImage ? resolveUploadUrl(session.profileImage) : FALLBACK_IMG,
+      dept: this.roleLabel(role),
+      id: session?.email || ''
+    };
     this.wireSidebar();
     this.wireSectionNav();
     this.wireTopbar();
@@ -30,7 +34,11 @@ const PGCC_UI = {
     try {
       const me = await PGCC_AUTH.apiFetch('/auth/me');
       this.user.name = me.name;
-      if (me.profileImage) this.user.avatar = resolveUploadUrl(me.profileImage);
+      this.user.avatar = me.profileImage ? resolveUploadUrl(me.profileImage) : FALLBACK_IMG;
+      this.user.id = me.email || this.user.id;
+      // Tutors show the department the admin assigned; others keep their role label
+      // (the student portal replaces it with the student's course).
+      if (this.role === 'instructor') this.user.dept = me.department || 'Tutor';
       const s = PGCC_AUTH.session();
       if (s) {
         s.name = me.name;
@@ -42,6 +50,10 @@ const PGCC_UI = {
     } catch (err) {
       console.warn('Could not refresh profile from server:', err.message);
     }
+  },
+
+  roleLabel(role) {
+    return { student: 'Student', instructor: 'Tutor', admin: 'Administrator' }[role] || '';
   },
 
   /* ---------- Image lightbox (click any photo to view it full-size) ---------- */
@@ -139,11 +151,11 @@ const PGCC_UI = {
   },
 
   fillUser() {
-    document.querySelectorAll('[data-user-name]').forEach(el => el.textContent = this.user.name);
+    document.querySelectorAll('[data-user-name]').forEach(el => el.textContent = this.user.name || '');
     document.querySelectorAll('[data-user-role]').forEach(el => el.textContent = this.user.dept);
     document.querySelectorAll('[data-user-id]').forEach(el => el.textContent = this.user.id);
     document.querySelectorAll('[data-user-avatar]').forEach(el => { el.src = this.user.avatar; el.onerror = () => el.src = FALLBACK_IMG; });
-    document.querySelectorAll('[data-user-first]').forEach(el => el.textContent = this.user.name.split(' ')[0]);
+    document.querySelectorAll('[data-user-first]').forEach(el => el.textContent = (this.user.name || '').split(' ')[0]);
   },
 
   wireLogout() {

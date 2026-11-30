@@ -8,6 +8,8 @@ const userSchema = new mongoose.Schema({
   profileImage: { type: String, default: '' }, // URL path under /uploads
   applicationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Application' },
   assignedCourses: { type: [String], default: [] },
+  department: { type: String, default: '' },  // tutors: set by the admin
+  phone: { type: String, default: '' },       // tutors: set by the admin
   status: { type: String, enum: ['active', 'suspended'], default: 'active' }, // 'suspended' = paused by admin: cannot log in
   suspendedAt: { type: Date, default: null }, // instructors only: Course titles they teach (set by admin)
   streakCount: { type: Number, default: 0 },
