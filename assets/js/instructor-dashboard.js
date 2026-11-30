@@ -162,6 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="row-actions">
             <button class="icon-btn" data-edit-module="${m._id}" title="Edit module"><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-outline btn-sm" data-bulk-lessons="${m._id}" title="Upload several lesson files at once"><i class="bi bi-files"></i> Upload many</button>
             <button class="icon-btn" data-add-lesson="${m._id}" title="Add lesson"><i class="bi bi-plus-lg"></i></button>
             <button class="icon-btn" data-delete-module="${m._id}" title="Delete module"><i class="bi bi-trash3"></i></button>
           </div>
@@ -181,6 +182,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const host = $('#contentModules');
     host.querySelectorAll('[data-edit-module]').forEach(b => b.addEventListener('click', () => openModuleModal(b.dataset.editModule)));
     host.querySelectorAll('[data-add-lesson]').forEach(b => b.addEventListener('click', () => openLessonModal(b.dataset.addLesson, null)));
+    host.querySelectorAll('[data-bulk-lessons]').forEach(b => b.addEventListener('click', () => {
+      const mod = course.modules.find(x => x._id === b.dataset.bulkLessons);
+      PGCC_BULK_LESSONS.open({ courseId: course._id, moduleId: mod._id, moduleTitle: mod.title, onDone: replaceCourse });
+    }));
     host.querySelectorAll('[data-edit-lesson]').forEach(b => b.addEventListener('click', () => { const [m, l] = b.dataset.editLesson.split('|'); openLessonModal(m, l); }));
     host.querySelectorAll('[data-delete-module]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('Delete this module and all its lessons? Students lose it once the admin approves.')) return;
