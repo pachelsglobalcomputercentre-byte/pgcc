@@ -929,7 +929,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (me) {
     PGCC_CHAT.init({
       listSel: '#chatList', mainSel: '#chatMain', sectionId: 'messages', badgeSel: '#studentMsgUnread',
-      role: 'student', emptyText: 'Your course tutor appears here once the school assigns one to your course.', contactLabel: 'Your tutors'
+      role: 'student', emptyText: 'You can message your course tutor and the school office here.', contactLabel: 'Start a chat'
     });
   }
 

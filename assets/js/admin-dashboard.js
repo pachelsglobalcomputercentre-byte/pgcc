@@ -2343,5 +2343,10 @@ document.addEventListener('DOMContentLoaded', () => {
   loadBroadcastHistory();
   loadMessages();
   loadCareers();
+  // Student ↔ school-office chats (shared by all admins)
+  if (typeof PGCC_CHAT !== 'undefined') PGCC_CHAT.init({
+    listSel: '#adminChatList', mainSel: '#adminChatMain', sectionId: 'student-chat', badgeSel: '#studentChatUnread',
+    role: 'admin', emptyText: 'No enrolled students yet.', contactLabel: 'Students'
+  });
   PGCC_UI.animateVinesOnLoad();
 });
