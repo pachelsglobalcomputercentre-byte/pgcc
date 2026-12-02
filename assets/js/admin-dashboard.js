@@ -274,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
      aren't tracked yet, shown as "—" until that's built out)
      ========================================================= */
   const instBody = document.querySelector('#adminInstructorsBody');
+  let tutorChat = null; // the Tutor Chat box, set up at boot
   let liveInstructors = [];
   async function loadInstructors() {
     try {
@@ -290,6 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <td>${courses.reduce((t, c) => t + studentsIn(c), 0)}</td>
         <td>${paused ? `<span class="pill pill-coral" title="Paused ${i.suspendedAt ? new Date(i.suspendedAt).toLocaleDateString() : ''}"><i class="bi bi-pause-circle"></i> Paused</span>` : '<span class="pill pill-green">Active</span>'}<br><span class="muted" style="font-size:11px;">Joined ${new Date(i.createdAt).toLocaleDateString()}</span></td>
         <td class="row-actions" style="white-space:nowrap;">
+          <button class="btn btn-outline btn-sm" data-message-tutor="${i._id}" title="${paused ? 'Resume this tutor to message them' : 'Open a private chat with this tutor'}" ${paused ? 'disabled' : ''}><i class="bi bi-chat-dots"></i> Message</button>
           <button class="btn btn-outline btn-sm" data-assign-tutor="${i._id}" title="Change department, phone and courses"><i class="bi bi-pencil-square"></i> Edit</button>
           <button class="btn btn-outline btn-sm" data-pause-tutor="${i._id}" title="${paused ? 'Let this tutor log in again' : 'Stop this tutor logging in (can be undone)'}"><i class="bi bi-${paused ? 'play-circle' : 'pause-circle'}"></i> ${paused ? 'Resume' : 'Pause'}</button>
           <button class="icon-btn" data-delete-tutor="${i._id}" title="Delete tutor permanently"><i class="bi bi-trash3"></i></button>
@@ -303,6 +305,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (dl) dl.innerHTML = depts.map(d => `<option value="${escHtml(d)}">`).join('');
       instBody.querySelectorAll('[data-pause-tutor]').forEach(b => b.addEventListener('click', () => toggleTutorPause(b.dataset.pauseTutor)));
       instBody.querySelectorAll('[data-delete-tutor]').forEach(b => b.addEventListener('click', () => deleteTutor(b.dataset.deleteTutor)));
+      instBody.querySelectorAll('[data-message-tutor]').forEach(b => b.addEventListener('click', () => {
+        document.querySelector('.side-link[data-section="tutor-chat"]')?.click();
+        tutorChat?.openWith(b.dataset.messageTutor);
+      }));
     } catch (err) {
       console.warn('Could not load instructors:', err.message);
       if (instBody) instBody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div><h4>Could not load — is the backend running?</h4></div></td></tr>`;
@@ -2387,7 +2393,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // Student ↔ school-office chats (shared by all admins)
   if (typeof PGCC_CHAT !== 'undefined') PGCC_CHAT.init({
     listSel: '#adminChatList', mainSel: '#adminChatMain', sectionId: 'student-chat', badgeSel: '#studentChatUnread',
-    role: 'admin', emptyText: 'No enrolled students yet.', contactLabel: 'Students'
+    role: 'admin', emptyText: 'No enrolled students yet.', contactLabel: 'Students', scope: 'students'
   });
+  // Tutor ↔ school-office chats (shared by all admins)
+  tutorChat = typeof PGCC_CHAT !== 'undefined' ? PGCC_CHAT.init({
+    listSel: '#adminTutorChatList', mainSel: '#adminTutorChatMain', sectionId: 'tutor-chat', badgeSel: '#tutorChatUnread',
+    role: 'admin', emptyText: 'No tutors yet. Add one under Manage Tutors.', contactLabel: 'Tutors', scope: 'tutors'
+  }) : null;
   PGCC_UI.animateVinesOnLoad();
 });

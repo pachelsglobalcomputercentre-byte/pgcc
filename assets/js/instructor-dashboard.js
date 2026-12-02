@@ -721,7 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
      ========================================================= */
   PGCC_CHAT.init({
     listSel: '#instChatList', mainSel: '#instChatMain', sectionId: 'messages', badgeSel: '#msgUnreadCount',
-    role: 'instructor', emptyText: 'Students in your courses appear here once they are enrolled.', contactLabel: 'Your students'
+    role: 'instructor', emptyText: 'Students in your courses appear here once they are enrolled.', contactLabel: 'Start a chat'
   });
   function messageStudent(userId) {
     document.querySelector('.side-link[data-section="messages"]')?.click();

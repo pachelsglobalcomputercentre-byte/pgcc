@@ -1,6 +1,8 @@
 /* =========================================================
-   PGCC INSTITUTE — TUTOR ↔ STUDENT MESSAGES
-   Shared by the tutor portal and the student portal.
+   PGCC INSTITUTE — PRIVATE MESSAGES
+   Shared by the student, tutor and admin portals. A page can hold
+   more than one chat box (the admin page has Student Chat and
+   Tutor Chat); each PGCC_CHAT.init() call makes its own.
    Messages are plain text (never inserted as HTML). While the
    Messages section is open, the open chat checks for new
    messages every 5 seconds; the unread badge every 30 seconds.
@@ -20,7 +22,8 @@ const PGCC_CHAT = (() => {
     return sameDay ? t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : t.toLocaleDateString([], { day: 'numeric', month: 'short' });
   }
 
-  let cfg = null;           // { listHost, mainHost, sectionId, badgeEl, emptyText, contactLabel }
+  function createChat(options) {
+  let cfg = null;           // { listHost, mainHost, sectionId, badgeEl, emptyText, contactLabel, scope }
   let conversations = [];
   let contacts = [];
   let activeId = null;
@@ -28,12 +31,14 @@ const PGCC_CHAT = (() => {
   let pollTimer = null, badgeTimer = null;
   let searchText = '';
 
+  // Admin chat boxes say which chats they show: ?scope=tutors (or students).
+  const scopeQ = () => (cfg?.scope ? `?scope=${encodeURIComponent(cfg.scope)}` : '');
   const sectionOpen = () => document.getElementById(cfg.sectionId)?.classList.contains('active') && document.visibilityState === 'visible';
 
   async function refreshBadge() {
     if (!cfg?.badgeEl) return;
     try {
-      const { unread } = await PGCC_AUTH.apiFetch('/messages/unread');
+      const { unread } = await PGCC_AUTH.apiFetch('/messages/unread' + scopeQ());
       cfg.badgeEl.textContent = unread;
       cfg.badgeEl.style.display = unread ? '' : 'none';
     } catch (e) { /* offline — keep the old badge */ }
@@ -41,8 +46,8 @@ const PGCC_CHAT = (() => {
 
   async function loadLists() {
     [conversations, contacts] = await Promise.all([
-      PGCC_AUTH.apiFetch('/messages/conversations'),
-      PGCC_AUTH.apiFetch('/messages/contacts')
+      PGCC_AUTH.apiFetch('/messages/conversations' + scopeQ()),
+      PGCC_AUTH.apiFetch('/messages/contacts' + scopeQ())
     ]);
   }
 
@@ -52,9 +57,9 @@ const PGCC_CHAT = (() => {
     const startable = contacts.filter(c => !conversations.some(v => v.with?.userId === c.userId) && matches(c.name, c.course));
     const convs = conversations.filter(c => matches(c.with?.name, c.course));
     const showSearch = conversations.length + contacts.length > 6;
-    const hadFocus = document.activeElement?.id === 'pgccChatSearch';
+    const hadFocus = cfg.listHost.contains(document.activeElement) && document.activeElement.matches('.pgcc-chat-search');
     cfg.listHost.innerHTML = `
-      ${showSearch ? `<div class="chat-search"><input id="pgccChatSearch" class="form-control" type="search" placeholder="Search by name or course…" value="${esc(searchText)}"></div>` : ''}
+      ${showSearch ? `<div class="chat-search"><input class="form-control pgcc-chat-search" type="search" placeholder="Search by name or course…" value="${esc(searchText)}"></div>` : ''}
       ${convs.map(c => `
         <div class="chat-item ${String(c._id) === String(activeId) ? 'active' : ''}" data-conv="${c._id}" role="button" tabindex="0">
           <img src="${esc(personPic(c.with))}" onerror="this.onerror=null;this.src='${FALLBACK}'" alt="">
@@ -66,11 +71,11 @@ const PGCC_CHAT = (() => {
         ${startable.map(c => `
           <div class="chat-item" data-start="${c.userId}" role="button" tabindex="0">
             <img src="${esc(personPic(c))}" onerror="this.onerror=null;this.src='${FALLBACK}'" alt="">
-            <div class="body"><b>${esc(c.name)}</b><span>${c.role === 'admin' ? 'School office' : esc(c.course || '')}</span></div>
+            <div class="body"><b>${esc(c.name)}</b><span>${c.role === 'admin' ? 'School office' : esc(c.course || (c.role === 'instructor' ? 'No course assigned' : ''))}</span></div>
             <i class="bi bi-chat-left-text" style="color:var(--green-700);align-self:center;"></i>
           </div>`).join('')}` : ''}
       ${!convs.length && !startable.length ? `<div class="empty-state" style="padding:40px 16px;"><div class="ic"><i class="bi bi-chat-dots"></i></div><p class="muted" style="font-size:13px;">${q ? 'No one matches your search.' : esc(cfg.emptyText)}</p></div>` : ''}`;
-    const search = cfg.listHost.querySelector('#pgccChatSearch');
+    const search = cfg.listHost.querySelector('.pgcc-chat-search');
     if (search) {
       search.addEventListener('input', () => { searchText = search.value; renderList(); });
       if (hadFocus) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
@@ -152,7 +157,7 @@ const PGCC_CHAT = (() => {
   /** Opens (or creates) the chat with this person — used by "Message" buttons elsewhere. */
   async function openWith(userId) {
     try {
-      const conv = await PGCC_AUTH.apiFetch('/messages/conversations', { method: 'POST', body: JSON.stringify({ userId }) });
+      const conv = await PGCC_AUTH.apiFetch('/messages/conversations', { method: 'POST', body: JSON.stringify({ userId, ...(cfg.scope ? { scope: cfg.scope } : {}) }) });
       if (!conversations.some(c => String(c._id) === String(conv._id))) conversations.unshift(conv);
       await openConversation(conv._id);
     } catch (err) {
@@ -179,7 +184,7 @@ const PGCC_CHAT = (() => {
         }
       }
       const before = JSON.stringify(conversations.map(c => [c._id, c.lastMessageAt, c.unread]));
-      conversations = await PGCC_AUTH.apiFetch('/messages/conversations');
+      conversations = await PGCC_AUTH.apiFetch('/messages/conversations' + scopeQ());
       const active = conversations.find(c => String(c._id) === String(activeId));
       if (active) active.unread = 0;
       if (JSON.stringify(conversations.map(c => [c._id, c.lastMessageAt, c.unread])) !== before) renderList();
@@ -187,10 +192,7 @@ const PGCC_CHAT = (() => {
     } catch (e) { /* try again next tick */ }
   }
 
-  /**
-   * @param {{ listSel, mainSel, sectionId, badgeSel?, role: 'student'|'instructor', emptyText, contactLabel }} options
-   */
-  async function init(options) {
+  async function start() {
     cfg = {
       listHost: document.querySelector(options.listSel),
       mainHost: document.querySelector(options.mainSel),
@@ -198,7 +200,8 @@ const PGCC_CHAT = (() => {
       badgeEl: options.badgeSel ? document.querySelector(options.badgeSel) : null,
       role: options.role,
       emptyText: options.emptyText || 'No one to message yet.',
-      contactLabel: options.contactLabel || 'Start a new chat'
+      contactLabel: options.contactLabel || 'Start a new chat',
+      scope: options.scope || ''
     };
     if (!cfg.listHost || !cfg.mainHost) return;
     renderEmptyMain();
@@ -212,5 +215,18 @@ const PGCC_CHAT = (() => {
     document.querySelectorAll(`[data-section="${cfg.sectionId}"]`).forEach(link => link.addEventListener('click', () => setTimeout(poll, 50)));
   }
 
-  return { init, openWith };
+  const ready = start();
+  return { openWith: async userId => { await ready; return openWith(userId); }, ready };
+  } // createChat
+
+  let first = null;
+  return {
+    /**
+     * Sets up one chat box and returns it ({ openWith }).
+     * @param {{ listSel, mainSel, sectionId, badgeSel?, role: 'student'|'instructor'|'admin', emptyText, contactLabel, scope?: 'students'|'tutors' }} options
+     */
+    init(options) { const chat = createChat(options); if (!first) first = chat; return chat; },
+    /** Opens a chat in the page's first chat box (kept for existing callers). */
+    openWith(userId) { return first?.openWith(userId); }
+  };
 })();
