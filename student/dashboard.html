@@ -180,8 +180,12 @@
 
       <!-- ============ RESULTS ============ -->
       <section class="dash-section" id="results">
-        <div class="dash-head"><div><h1>Results</h1><p class="muted">Your scores across exams and assignments.</p></div></div>
-        <div class="dash-grid">
+        <div class="dash-head">
+          <div><h1>Results</h1><p class="muted">Every module you've covered, every exam you've taken, and your final exam — and how each adds up to your overall grade.</p></div>
+          <button class="btn btn-primary btn-sm no-print" id="printResultBtn" style="display:none;"><i class="bi bi-printer"></i> Print result</button>
+        </div>
+        <div class="rs-print-area" id="resultStatementHost"></div>
+        <div class="dash-grid" id="resultsFallback">
           <div class="panel">
             <div class="table-wrap">
               <table class="data-table">

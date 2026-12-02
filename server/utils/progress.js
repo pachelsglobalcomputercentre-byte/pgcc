@@ -124,11 +124,30 @@ async function computeGradeBreakdown(course, app, userId) {
   const earned = modulesPoints + examPoints + finalPoints;
   const overall = possible > 0 ? Math.round((earned / possible) * 100) : 0;
 
+  // One line per module for the result statement: lessons covered, finished
+  // or not, and that module's exam (if it has one).
+  const done = new Set((app.completedLessonIds || []).map(String));
+  const perModule = prog.totalModules ? w.modules / prog.totalModules : 0;
+  const items = course.modules.map((m, i) => {
+    const st = prog.moduleStates.find(s => s.moduleId === String(m._id)) || {};
+    const examIdx = moduleExams.findIndex(e => String(e.moduleId) === String(m._id));
+    return {
+      moduleId: String(m._id), number: i + 1, title: m.title,
+      lessons: m.lessons.length, lessonsDone: m.lessons.filter(l => done.has(String(l._id))).length,
+      complete: !!st.complete, locked: !!st.locked, quizRequired: !!st.quizRequired, quizPassed: !!st.quizPassed,
+      points: st.complete ? round1(perModule) : 0, maxPoints: round1(perModule),
+      exam: examIdx === -1 ? null : examRows[examIdx]
+    };
+  });
+  // Module exams whose module no longer exists still count; list them too.
+  const otherExams = examRows.filter((r, i) => !course.modules.some(m => String(m._id) === String(moduleExams[i].moduleId)));
+
   return {
     overall,
     weights: w,
     scaled: possible !== 100 && possible > 0, // some part has no exams yet
-    modules: { completed: prog.completedModules, total: prog.totalModules, points: round1(modulesPoints), maxPoints: w.modules },
+    earnedPoints: round1(earned), possiblePoints: possible,
+    modules: { completed: prog.completedModules, total: prog.totalModules, points: round1(modulesPoints), maxPoints: w.modules, items, otherExams },
     moduleExams: { count: moduleExams.length, taken: examRows.filter(r => r.taken).length, points: round1(examPoints), maxPoints: moduleExams.length ? w.moduleExams : 0, exams: examRows },
     finalExam: finalRow ? { ...finalRow, points: round1(finalPoints) } : null,
     progressPercent: prog.progressPercent

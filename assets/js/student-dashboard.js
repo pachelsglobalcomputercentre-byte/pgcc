@@ -870,8 +870,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         me.overallGrade = refreshed.overallGrade; me.examScore = refreshed.examScore; me.grade = refreshed.grade;
         const ringHost = document.querySelector('#resultsRing');
         if (ringHost) { ringHost.innerHTML = PGCC_UI.ring(me.overallGrade, 170, 14); PGCC_UI.animateRings(ringHost); }
-        const gradeHost = document.querySelector('#gradeBreakdownHost');
-        if (gradeHost && me.grade) gradeHost.innerHTML = PGCC_UI.gradeBreakdown(me.grade, { forStudent: true });
+        renderResultStatement();
         renderStatCards();
       } catch (e) { /* non-critical */ }
     } catch (err) {
@@ -929,11 +928,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   /* ---------- Results (real — module progress + exam scores) ---------- */
   const resultsBody = document.querySelector('#resultsTableBody');
+  // Statement of result: each module covered, each exam taken (not taken = 0), final exam, overall.
+  function renderResultStatement() {
+    const host = document.querySelector('#resultStatementHost');
+    if (!host || !me || !me.grade) return false;
+    host.innerHTML = PGCC_UI.resultStatement(me.grade, { name: me.name || displayName, email: me.email, course: me.course });
+    document.querySelector('#resultsFallback')?.style.setProperty('display', 'none');
+    const btn = document.querySelector('#printResultBtn');
+    if (btn) btn.style.display = '';
+    return true;
+  }
+  document.querySelector('#printResultBtn')?.addEventListener('click', () => PGCC_UI.printResult());
   if (resultsBody) {
-    if (me && me.grade) {
-      // Full breakdown: modules + every module exam + final exam → overall grade.
-      const table = resultsBody.closest('.table-wrap');
-      if (table) table.outerHTML = `<div id="gradeBreakdownHost">${PGCC_UI.gradeBreakdown(me.grade, { forStudent: true })}</div>`;
+    if (renderResultStatement()) {
+      // shown above
     } else if (me && realCourse) {
       const rows = [];
       rows.push(`<tr><td><b>${realCourse.title}</b></td><td><span class="pill pill-outline">Modules</span></td><td>${me.completedModules}/${me.totalModules} complete</td><td><span class="pill pill-sky">${me.progress}%</span></td><td>—</td></tr>`);
