@@ -89,7 +89,7 @@ router.get('/students', requireAuth, requireRole('admin'), async (req, res) => {
     const cost = app?.courseCost || 0;
     const course = courses.find(c => c.title === app?.course);
     return {
-      _id: s._id, name: s.name, email: s.email, profileImage: s.profileImage, createdAt: s.createdAt,
+      _id: s._id, applicationId: app?._id || null, name: s.name, email: s.email, profileImage: s.profileImage, createdAt: s.createdAt,
       course: app?.course || '—', courseCategory: course?.category || 'Uncategorized', courseDuration: course?.duration || '', deliveryMode: app?.deliveryMode || 'online', enrollmentType: app?.enrollmentType || 'new', currentStage: app?.currentStage || '',
       enrolledAt: app?.approvedAt || app?.paidAt || s.createdAt,
       passportPhotoUrl: app?.passportPhotoUrl || '', phone: app?.phone || '', nin: app?.nin || '', address: app?.address || '',

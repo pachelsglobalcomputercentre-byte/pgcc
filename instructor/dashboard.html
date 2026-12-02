@@ -145,7 +145,7 @@
       <!-- ============ CBT EXAMS ============ -->
       <section class="dash-section" id="create-exams">
         <div class="dash-head">
-          <div><h1>CBT Exams</h1><p class="muted">New exams and changes go live after admin approval.</p></div>
+          <div><h1>CBT Exams</h1><p class="muted">Each module has one exam of 20 questions; each course has one final exam that opens when every module is finished. New exams and changes go live after admin approval.</p></div>
           <button class="btn btn-primary btn-sm" id="newExamBtn"><i class="bi bi-plus-lg"></i> New Exam</button>
         </div>
         <div class="panel">
@@ -228,7 +228,7 @@
         <div class="panel">
           <div class="table-wrap">
             <table class="data-table">
-              <thead><tr><th>Student</th><th>Modules</th><th>Progress</th><th>Assignment avg</th><th>Exam</th><th>Attendance</th></tr></thead>
+              <thead><tr><th>Student</th><th>Modules</th><th>Progress</th><th>Assignment avg</th><th>Grade</th><th>Attendance</th></tr></thead>
               <tbody id="studentProgressFullBody"></tbody>
             </table>
           </div>
@@ -352,8 +352,17 @@
       <div class="form-field"><label>Course *</label><select class="form-control tutor-course-select" id="tExamCourse"></select></div>
     </div>
     <div class="form-row">
+      <div class="form-field"><label>Exam Type *</label>
+        <select class="form-control" id="tExamKind">
+          <option value="module">Module exam — 20 questions</option>
+          <option value="final">Final exam — after every module</option>
+        </select>
+      </div>
+      <div class="form-field" id="tExamModuleField"><label>Module *</label><select class="form-control" id="tExamModule"></select></div>
+    </div>
+    <div class="form-row">
       <div class="form-field"><label>Duration (minutes)</label><input type="number" class="form-control" id="tExamDuration" value="30" min="1"></div>
-      <div class="form-field"><label>Modules to finish first</label><input type="number" class="form-control" id="tExamModules" value="0" min="0"><p class="hint">0 = students can take it any time.</p></div>
+      <div class="form-field"><label>Questions</label><p id="tExamCount" style="margin:10px 0 0;font-weight:700;"></p></div>
     </div>
     <details style="margin-bottom:16px;">
       <summary style="cursor:pointer;font-weight:700;color:var(--green-700);">Paste many questions at once</summary>

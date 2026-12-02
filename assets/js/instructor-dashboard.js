@@ -434,7 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
     catch (err) { $('#instructorExamsBody').innerHTML = emptyRow(6, 'bi-wifi-off', 'Could not load exams', esc(err.message)); return; }
     $('#instructorExamsBody').innerHTML = exams.length ? exams.map(e => `
       <tr>
-        <td><b>${esc(e.title)}</b><br><span class="muted" style="font-size:11.5px;">${e.durationMinutes} min${e.requiredModulesCompleted ? ` · after ${e.requiredModulesCompleted} module(s)` : ''}</span></td>
+        <td><b>${esc(e.title)}</b><br><span class="muted" style="font-size:11.5px;">${e.durationMinutes} min · ${e.kind === 'final' ? '<i class="bi bi-trophy"></i> Final exam (after all modules)' : e.moduleLabel ? 'Exam for ' + esc(e.moduleLabel) : 'No module set — edit to choose one'}</span></td>
         <td>${esc(e.course)}</td>
         <td>${e.questionCount}</td>
         <td>${e.attempts}${e.averageScore !== null ? ` · avg ${e.averageScore}%` : ''}</td>
@@ -469,13 +469,39 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>`).join('')}
       </div>`;
   }
+  const MODULE_EXAM_QUESTIONS = 20; // must match the server
   function renumberQuestions() {
     $$('#tExamQuestions .t-q').forEach((el, i) => { el.querySelector('.q-no').textContent = `Question ${i + 1}`; });
+    const n = $$('#tExamQuestions .t-q').length, isModule = $('#tExamKind').value !== 'final';
+    $('#tExamCount').innerHTML = isModule
+      ? `${n} of ${MODULE_EXAM_QUESTIONS} <span class="pill ${n === MODULE_EXAM_QUESTIONS ? 'pill-green' : 'pill-amber'}" style="font-size:11px;">${n === MODULE_EXAM_QUESTIONS ? 'Ready' : n < MODULE_EXAM_QUESTIONS ? `${MODULE_EXAM_QUESTIONS - n} more needed` : `${n - MODULE_EXAM_QUESTIONS} too many`}</span>`
+      : `${n}`;
   }
+  /* Modules of the chosen course; ones that already have an exam are marked. */
+  function fillExamModules(selectedId = $('#tExamModule').value) {
+    const title = $('#tExamCourse').value;
+    const course = (myCourses || []).find(c => c.title === title);
+    const modules = course?.modules || [];
+    const finalExists = exams.some(e => e.course === title && e.kind === 'final' && e._id !== examTarget);
+    const finalOpt = $('#tExamKind option[value="final"]');
+    finalOpt.disabled = finalExists;
+    finalOpt.textContent = finalExists ? 'Final exam — this course already has one' : 'Final exam — after every module';
+    if (finalExists && $('#tExamKind').value === 'final') $('#tExamKind').value = 'module';
+    $('#tExamModuleField').style.display = $('#tExamKind').value === 'final' ? 'none' : '';
+    const taken = new Set(exams.filter(e => e.course === title && e.kind !== 'final' && e.moduleId && e._id !== examTarget).map(e => String(e.moduleId)));
+    $('#tExamModule').innerHTML = modules.length
+      ? '<option value="">Choose a module…</option>' + modules.map((m, i) => `<option value="${m._id}" ${taken.has(String(m._id)) ? 'disabled' : ''}>Module ${i + 1}: ${esc(m.title)}${taken.has(String(m._id)) ? ' — has an exam' : ''}</option>`).join('')
+      : '<option value="">This course has no modules yet</option>';
+    if (selectedId && modules.some(m => String(m._id) === String(selectedId))) $('#tExamModule').value = selectedId;
+    renumberQuestions();
+  }
+  $('#tExamCourse').addEventListener('change', () => fillExamModules(''));
+  $('#tExamKind').addEventListener('change', () => fillExamModules());
   function addQuestions(list) {
     const host = $('#tExamQuestions');
     list.forEach(q => host.insertAdjacentHTML('beforeend', questionHTML(q, host.children.length)));
     host.querySelectorAll('.q-remove').forEach(b => { b.onclick = () => { b.closest('.t-q').remove(); renumberQuestions(); }; });
+    renumberQuestions();
   }
   function collectQuestions() {
     return $$('#tExamQuestions .t-q').map(el => ({
@@ -496,12 +522,14 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const e = await api(`/exams/${id}`);
         $('#tExamTitle').value = e.title; $('#tExamCourse').value = e.course;
-        $('#tExamDuration').value = e.durationMinutes || 30; $('#tExamModules').value = e.requiredModulesCompleted || 0;
+        $('#tExamDuration').value = e.durationMinutes || 30; $('#tExamKind').value = e.kind === 'final' ? 'final' : 'module';
         addQuestions(e.questions);
+        fillExamModules(e.moduleId || '');
       } catch (err) { return toastErr(err); }
     } else {
-      $('#tExamTitle').value = ''; $('#tExamDuration').value = 30; $('#tExamModules').value = 0;
+      $('#tExamTitle').value = ''; $('#tExamDuration').value = 30; $('#tExamKind').value = 'module';
       addQuestions([undefined]);
+      fillExamModules('');
     }
     $('#tExamSave').innerHTML = '<i class="bi bi-send-check"></i> Save &amp; Send for Approval';
     modal.classList.add('open');
@@ -536,7 +564,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!questions.length) return showFormError(modal, 'Add at least one question.');
     const badQ = questions.findIndex(q => !q.questionText || q.options.some(o => !o) || q.correctIndex < 0);
     if (badQ >= 0) return showFormError(modal, `Question ${badQ + 1} needs its text, all four options, and the correct answer ticked.`);
-    const body = JSON.stringify({ title, course: $('#tExamCourse').value, durationMinutes: Number($('#tExamDuration').value) || 30, requiredModulesCompleted: Number($('#tExamModules').value) || 0, questions });
+    const kind = $('#tExamKind').value, moduleId = kind === 'final' ? '' : $('#tExamModule').value;
+    if (kind !== 'final' && !moduleId) return showFormError(modal, 'Choose which module this exam is for.');
+    if (kind !== 'final' && questions.length !== MODULE_EXAM_QUESTIONS) return showFormError(modal, `A module exam needs exactly ${MODULE_EXAM_QUESTIONS} questions — this one has ${questions.length}.`);
+    const body = JSON.stringify({ title, course: $('#tExamCourse').value, durationMinutes: Number($('#tExamDuration').value) || 30, kind, moduleId, questions });
     try {
       await busy($('#tExamSave'), async () => {
         if (examTarget) await api(`/exams/${examTarget}`, { method: 'PUT', body });
@@ -605,7 +636,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <td>${s.completedModules}/${s.totalModules}</td>
         <td style="min-width:140px;"><div class="t-mini-bar"><span style="width:${s.progress}%"></span></div><span class="muted" style="font-size:11.5px;">${s.progress}%</span></td>
         <td>${pctText(s.assignmentAverage)}</td>
-        <td>${s.examScore === null ? '—' : s.examScore + '%'}</td>
+        <td>${s.overallGrade === null || s.overallGrade === undefined ? '—' : `<b>${s.overallGrade}%</b>`}</td>
         <td>${pctText(s.attendanceRate)}</td>
       </tr>`).join('') : emptyRow(6, 'bi-graph-up-arrow', 'No students yet');
     $$('#studentProgressFullBody [data-record]').forEach(r => r.addEventListener('click', () => openStudentRecord(r.dataset.record)));
@@ -627,14 +658,14 @@ document.addEventListener('DOMContentLoaded', () => {
           <button class="btn btn-primary btn-sm" id="recordMsgBtn"><i class="bi bi-chat-dots"></i> Message</button>
         </div>
         <div class="grid grid-2" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:18px;">
-          ${tile('Progress', s.progress + '%')}${tile('Assignment avg', pctText(s.assignmentAverage))}${tile('Exam', s.examScore === null ? '—' : s.examScore + '%')}${tile('Attendance', pctText(s.attendanceRate))}
+          ${tile('Progress', s.progress + '%')}${tile('Overall grade', s.grade ? s.grade.overall + '%' : '—')}${tile('Assignment avg', pctText(s.assignmentAverage))}${tile('Attendance', pctText(s.attendanceRate))}
         </div>
         <p class="eyebrow">MODULES</p>
         ${s.modules.map((m, i) => `<div class="list-row"><div class="ic" style="background:${m.complete ? 'var(--green-100)' : 'var(--paper-2)'};color:var(--green-700);"><i class="bi bi-${m.complete ? 'check2-circle' : m.locked ? 'lock' : 'hourglass-split'}"></i></div><div class="body"><b>Module ${i + 1}: ${esc(m.title)}</b><span>${m.lessonsDone}/${m.lessons} lessons${m.quizRequired ? ` · quiz ${m.quizPassed ? 'passed' : m.quizAttempts ? `not passed (best ${m.quizBest}%)` : 'not taken'}` : ''}</span></div></div>`).join('') || '<p class="muted">No modules.</p>'}
         <p class="eyebrow" style="margin-top:18px;">ASSIGNMENTS</p>
         ${s.assignments.length ? `<div class="table-wrap"><table class="data-table"><tbody>${s.assignments.map(a => `<tr><td>${esc(a.title)}</td><td>${a.status === 'graded' ? `<b>${a.score}/${a.maxScore}</b>` : a.status === 'submitted' ? '<span class="pill pill-amber">to grade</span>' : `<span class="muted">not submitted${a.dueDate ? ' · due ' + fmtDate(a.dueDate) : ''}</span>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No assignments yet.</p>'}
-        <p class="eyebrow" style="margin-top:18px;">EXAMS</p>
-        ${s.exams.length ? s.exams.map(e => `<div class="list-row"><div class="body"><b>${esc(e.title)}</b><span>${e.score === null ? 'Not taken' : `${e.score}% · ${fmtDate(e.submittedAt)}`}</span></div></div>`).join('') : '<p class="muted">No exams yet.</p>'}
+        <p class="eyebrow" style="margin-top:18px;">GRADE &amp; EXAMS</p>
+        ${PGCC_UI.gradeBreakdown(s.grade)}
         <p class="eyebrow" style="margin-top:18px;">RECENT ATTENDANCE</p>
         ${s.attendance.length ? `<div class="flex gap-8" style="flex-wrap:wrap;">${s.attendance.slice(0, 20).map(a => `<span class="pill ${a.status === 'present' ? 'pill-green' : 'pill-coral'}" title="Marked by ${esc(a.markedByName)}">${fmtDate(a.date)} · ${a.status}</span>`).join('')}</div>` : '<p class="muted">No attendance recorded yet.</p>'}`;
       $('#recordMsgBtn').addEventListener('click', () => { $('#studentProfileModal').classList.remove('open'); messageStudent(s.userId); });

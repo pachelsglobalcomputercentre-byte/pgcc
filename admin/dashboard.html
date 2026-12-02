@@ -214,11 +214,13 @@
             </div>
             <div class="form-field"><label>Description / Details</label><textarea class="form-control" id="courseDescriptionInput" rows="3"></textarea></div>
             <div class="form-field"><label>Cover Image</label><input type="file" class="form-control" id="courseImageInput" accept="image/*"></div>
+            <p class="eyebrow" style="margin-top:6px;">OVERALL GRADE (% — must add up to 100)</p>
             <div class="form-row">
-              <div class="form-field"><label>Module Weight (% of overall grade)</label><input type="number" class="form-control" id="courseModuleWeightInput" value="40"></div>
-              <div class="form-field"><label>Exam Weight (% of overall grade)</label><input type="number" class="form-control" id="courseExamWeightInput" value="60"></div>
+              <div class="form-field"><label>Modules finished</label><input type="number" min="0" max="100" class="form-control" id="courseWeightModulesInput" value="30"></div>
+              <div class="form-field"><label>Module exams</label><input type="number" min="0" max="100" class="form-control" id="courseWeightModuleExamsInput" value="40"></div>
+              <div class="form-field"><label>Final exam</label><input type="number" min="0" max="100" class="form-control" id="courseWeightFinalInput" value="30"></div>
             </div>
-            <p class="hint" style="margin-bottom:16px;">These should add up to 100. Assignments aren't part of the grade yet — that's a future addition.</p>
+            <p class="hint" style="margin-bottom:16px;">Every part is earned by results: modules by how many are finished, each exam by how many questions the student gets right. The module-exam share is split equally between the course's module exams.</p>
             <button type="submit" class="btn btn-primary" id="saveCourseDetailsBtn"><i class="bi bi-check2-circle"></i> Save Course Details</button>
           </form>
         </div>
@@ -418,13 +420,13 @@
       <!-- ============ MANAGE EXAMS ============ -->
       <section class="dash-section" id="manage-exams">
         <div class="dash-head">
-          <div><h1>Exams</h1><p class="muted">Create and manage CBT exams, organized by course.</p></div>
+          <div><h1>Exams</h1><p class="muted">Each module has one exam of 20 questions; each course has one final exam that opens when every module is finished.</p></div>
           <button class="btn btn-primary btn-sm" id="addExamBtn"><i class="bi bi-plus-lg"></i> Create Exam</button>
         </div>
         <div class="panel">
           <div class="table-wrap">
             <table class="data-table">
-              <thead><tr><th>Exam</th><th>Course</th><th>Duration</th><th>Questions</th><th>Unlocks After</th><th></th></tr></thead>
+              <thead><tr><th>Exam</th><th>Course</th><th>Duration</th><th>Questions</th><th>Type / Opens</th><th></th></tr></thead>
               <tbody id="adminExamsBody"></tbody>
             </table>
           </div>
@@ -445,12 +447,16 @@
             <div class="form-field"><label>Associated Course *</label><select class="form-control" id="examCourseSelectInput" required></select></div>
           </div>
           <div class="form-row">
-            <div class="form-field" style="max-width:220px;"><label>Duration (minutes) *</label><input type="number" class="form-control" id="examDurationInput" value="30"></div>
-            <div class="form-field" style="max-width:280px;">
-              <label>Modules Required to Unlock</label>
-              <input type="number" min="0" class="form-control" id="examRequiredModulesInput" value="0">
-              <p class="hint">Students must complete this many modules of the course before this exam becomes available. 0 = no restriction.</p>
+            <div class="form-field"><label>Exam Type *</label>
+              <select class="form-control" id="examKindInput">
+                <option value="module">Module exam — 20 questions, opens when its module is finished</option>
+                <option value="final">Final exam — opens when every module is finished</option>
+              </select>
             </div>
+            <div class="form-field" id="examModuleField"><label>Module *</label><select class="form-control" id="examModuleInput"></select><p class="hint" id="examModuleHint"></p></div>
+          </div>
+          <div class="form-row">
+            <div class="form-field" style="max-width:220px;"><label>Duration (minutes) *</label><input type="number" class="form-control" id="examDurationInput" value="30"></div>
           </div>
         </div>
 
@@ -475,7 +481,7 @@ Correct Answer: A</pre>
         </div>
 
         <div class="panel">
-          <div class="panel-head"><h3>Question Bank (<span id="questionCount">0</span>)</h3><button class="btn btn-outline btn-sm" id="addQuestionManualBtn"><i class="bi bi-plus-lg"></i> Add Question Manually</button></div>
+          <div class="panel-head"><h3>Question Bank (<span id="questionCount">0</span><span id="questionTarget"></span>)</h3><button class="btn btn-outline btn-sm" id="addQuestionManualBtn"><i class="bi bi-plus-lg"></i> Add Question Manually</button></div>
           <div id="questionBankList"></div>
           <div id="examEditorMsg" class="pill pill-coral" style="display:none;width:100%;box-sizing:border-box;padding:12px 16px;margin-top:16px;"></div>
           <button class="btn btn-primary" id="saveExamBtn" style="margin-top:16px;"><i class="bi bi-check2-circle"></i> Save Exam</button>

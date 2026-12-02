@@ -75,8 +75,12 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('image'), as
     price: b.price, description: b.description, status: 'draft', lastEditedBy: editorStamp(req.user)
   };
   if (b.deliveryMode) update.deliveryMode = b.deliveryMode === 'physical' ? 'physical' : 'online';
-  if (b.moduleWeight !== undefined) update.moduleWeight = Number(b.moduleWeight);
-  if (b.examWeight !== undefined) update.examWeight = Number(b.examWeight);
+  if (b.weightModules !== undefined || b.weightModuleExams !== undefined || b.weightFinalExam !== undefined) {
+    const w = { modules: Number(b.weightModules), moduleExams: Number(b.weightModuleExams), finalExam: Number(b.weightFinalExam) };
+    if (Object.values(w).some(v => !Number.isFinite(v) || v < 0 || v > 100)) return res.status(400).json({ error: 'Each grade weight must be a number from 0 to 100.' });
+    if (w.modules + w.moduleExams + w.finalExam !== 100) return res.status(400).json({ error: `The three grade weights must add up to 100 (they add up to ${w.modules + w.moduleExams + w.finalExam}).` });
+    update.gradeWeights = w;
+  }
   if (req.file) update.image = req.file.url;
   else if (b.image) update.image = b.image;
 

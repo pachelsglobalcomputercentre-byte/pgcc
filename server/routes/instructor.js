@@ -10,7 +10,7 @@ const ExamAttempt = require('../models/ExamAttempt');
 const QuizAttempt = require('../models/QuizAttempt');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { assignedCourseTitles } = require('../utils/staff');
-const { computeModuleProgress } = require('../utils/progress');
+const { computeModuleProgress, computeGradeBreakdown } = require('../utils/progress');
 const upload = require('../middleware/upload');
 
 /* =========================================================
@@ -88,7 +88,8 @@ async function metricsFor(rows) {
       lastAttendance: lastAtt ? { date: lastAtt.date, status: lastAtt.status } : null,
       assignmentsSubmitted: mySubs.length, assignmentsToGrade: mySubs.filter(s => s.status !== 'graded').length,
       assignmentAverage: assignmentAvg,
-      examScore: myExams.length ? Math.max(...myExams.map(e => e.score)) : null
+      examScore: myExams.length ? Math.max(...myExams.map(e => e.score)) : null,
+      overallGrade: course ? (await computeGradeBreakdown(course, app, user._id)).overall : null
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -179,6 +180,7 @@ router.get('/students/:applicationId', async (req, res) => {
     ...metrics,
     address: app.address || '', gender: app.gender || '', state: app.state || '',
     modules,
+    grade: course ? await computeGradeBreakdown(course, app, user._id) : null,
     assignments: assignments.map(a => {
       const s = subs.find(x => String(x.assignmentId) === String(a._id));
       return { title: a.title, dueDate: a.dueDate, maxScore: a.maxScore, status: s ? s.status : 'not submitted', score: s?.score ?? null, submittedAt: s?.submittedAt || null };

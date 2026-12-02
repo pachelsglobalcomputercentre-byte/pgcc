@@ -702,6 +702,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   /* ---------- Online Exams (real) ---------- */
   const examList = document.querySelector('#examList');
+  // Exam questions are written by staff — always shown as text.
+  const escText = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let examsById = {};
   async function loadExams() {
     if (!examList) return;
     if (!me) {
@@ -718,20 +721,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const exams = realExams || await PGCC_AUTH.apiFetch('/student/exams');
       realExams = null; // only reuse the pre-fetched copy once; refresh normally after that
-      examList.innerHTML = exams.length ? exams.map(e => `
-        <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;">
+      examsById = Object.fromEntries(exams.map(e => [e._id, e]));
+      const card = e => `
+        <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;${e.locked ? 'opacity:.8;' : ''}">
           <div class="flex items-center gap-16">
-            <div class="ic" style="width:48px;height:48px;border-radius:13px;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;font-size:20px;"><i class="bi bi-pencil-square"></i></div>
-            <div><b style="display:block;">${e.title}</b><span class="muted" style="font-size:13px;">${e.course} · ${e.durationMinutes} min · ${e.questionCount} questions</span></div>
+            <div class="ic" style="width:48px;height:48px;border-radius:13px;background:${e.kind === 'final' ? '#e4f2fb' : 'var(--green-100)'};color:${e.kind === 'final' ? '#1f5f85' : 'var(--green-700)'};display:grid;place-items:center;font-size:20px;"><i class="bi bi-${e.kind === 'final' ? 'trophy' : e.locked ? 'lock' : 'pencil-square'}"></i></div>
+            <div><b style="display:block;">${escText(e.title)}</b><span class="muted" style="font-size:13px;">${e.kind === 'final' ? 'Final exam' : escText(e.moduleTitle || 'Module exam')} · ${e.durationMinutes} min · ${e.questionCount} questions</span></div>
           </div>
-          <div class="flex items-center gap-12">
+          <div class="flex items-center gap-12" style="flex-wrap:wrap;">
             ${e.attempted
-              ? `<span class="pill pill-green">Score: ${e.score}%</span><button class="btn btn-outline btn-sm" data-review-exam="${e._id}"><i class="bi bi-eye"></i> Review</button>`
+              ? `<span class="pill pill-green">${e.correctCount}/${e.totalQuestions} correct (${e.score}%)</span><button class="btn btn-outline btn-sm" data-review-exam="${e._id}"><i class="bi bi-eye"></i> Review</button>`
               : e.locked
-                ? `<span class="pill pill-outline"><i class="bi bi-lock-fill"></i> Complete ${e.requiredModulesCompleted} module${e.requiredModulesCompleted === 1 ? '' : 's'} first</span>`
-                : `<button class="btn btn-primary btn-sm" data-start-exam="${e._id}"><i class="bi bi-play-fill"></i> Start Exam</button>`}
+                ? `<span class="pill pill-outline"><i class="bi bi-lock-fill"></i> ${escText(e.lockedReason || 'Locked')}</span>`
+                : e.inProgress
+                  ? `<button class="btn btn-primary btn-sm" data-start-exam="${e._id}"><i class="bi bi-play-fill"></i> Continue Exam</button>`
+                  : `<button class="btn btn-primary btn-sm" data-start-exam="${e._id}"><i class="bi bi-play-fill"></i> Start Exam</button>`}
           </div>
-        </div>`).join('') : `<div class="empty-state"><div class="ic"><i class="bi bi-pencil-square"></i></div><h4>No exams yet</h4><p class="muted">Your instructor hasn't created any exams for this course yet.</p></div>`;
+        </div>`;
+      const moduleExams = exams.filter(e => e.kind !== 'final');
+      const finals = exams.filter(e => e.kind === 'final');
+      const heading = (t, sub) => `<div style="margin:6px 0 -4px;"><b style="font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--green-700);">${t}</b> <span class="muted" style="font-size:12.5px;">${sub}</span></div>`;
+      examList.innerHTML = exams.length
+        ? (moduleExams.length ? heading('Module exams', `— each opens when you finish its module · ${moduleExams.filter(e => e.attempted).length} of ${moduleExams.length} written`) + moduleExams.map(card).join('') : '') +
+          (finals.length ? heading('Final exam', '— opens when you have finished every module') + finals.map(card).join('') : '') +
+          `<p class="hint">One attempt per exam. Your score is the number of questions you get right. See <b>Results</b> for how each exam adds to your overall grade.</p>`
+        : `<div class="empty-state"><div class="ic"><i class="bi bi-pencil-square"></i></div><h4>No exams yet</h4><p class="muted">Your tutor hasn't set any exams for this course yet.</p></div>`;
 
       examList.querySelectorAll('[data-start-exam]').forEach(btn => btn.addEventListener('click', () => startRealExam(btn.dataset.startExam)));
       examList.querySelectorAll('[data-review-exam]').forEach(btn => btn.addEventListener('click', () => reviewExam(btn.dataset.reviewExam)));
@@ -750,20 +764,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function startRealExam(examId) {
+    const info = examsById[examId];
+    if (info && !info.inProgress && !confirm(`Start "${info.title}" now?\n\nYou have ${info.durationMinutes} minutes for ${info.questionCount} questions and only one attempt. The timer keeps running even if you leave this page.`)) return;
     try {
       const data = await PGCC_AUTH.apiFetch(`/student/exams/${examId}/start`);
       examState = {
         examId, attemptId: data.attemptId, questions: data.questions, current: 0,
-        answers: new Array(data.questions.length).fill(null),
-        secondsLeft: data.durationMinutes * 60
+        answers: Array.isArray(data.answers) && data.answers.length === data.questions.length ? data.answers : new Array(data.questions.length).fill(null),
+        secondsLeft: Number.isFinite(data.secondsLeft) ? data.secondsLeft : data.durationMinutes * 60
       };
       document.querySelector('#cbtExamTitle').textContent = `CBT Exam: ${data.title}`;
-      document.querySelector('#cbtExamSubtitle').textContent = `${data.durationMinutes} minutes · ${data.questions.length} questions`;
+      document.querySelector('#cbtExamSubtitle').textContent = `${data.durationMinutes} minutes · ${data.questions.length} questions${data.resumed ? ' · continuing where you left off' : ''}`;
       goToSection('cbt-exam');
       renderExamQuestion();
       startExamTimer();
     } catch (err) {
       PGCC_UI.toast('Could not start exam: ' + err.message, 'bi-exclamation-triangle');
+      loadExams(); // e.g. its time ran out — show it as submitted
     }
   }
 
@@ -776,10 +793,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     host.innerHTML = `
       <div class="panel">
         <span class="exam-q-num">Question ${examState.current + 1} of ${examState.questions.length}</span>
-        <h3 style="margin-bottom:20px;">${q.questionText}</h3>
-        ${q.imageUrl ? `<img src="${resolveUploadUrl(q.imageUrl)}" style="max-width:100%;border-radius:var(--r-md);margin-bottom:16px;" alt="">` : ''}
+        <h3 style="margin-bottom:20px;white-space:pre-wrap;">${escText(q.questionText)}</h3>
+        ${q.imageUrl ? `<img src="${escText(resolveUploadUrl(q.imageUrl))}" style="max-width:100%;border-radius:var(--r-md);margin-bottom:16px;" alt="">` : ''}
         ${q.options.map((opt, i) => `
-          <label class="exam-option"><input type="radio" name="opt" ${examState.answers[examState.current] === i ? 'checked' : ''} data-opt="${i}"><span>${opt}</span></label>`).join('')}
+          <label class="exam-option"><input type="radio" name="opt" ${examState.answers[examState.current] === i ? 'checked' : ''} data-opt="${i}"><span>${escText(opt)}</span></label>`).join('')}
         <div class="flex justify-between" style="margin-top:22px;">
           <button class="btn btn-outline btn-sm" id="examPrev" ${examState.current === 0 ? 'disabled' : ''}><i class="bi bi-arrow-left"></i> Previous</button>
           ${examState.current === examState.questions.length - 1 ? '<button class="btn btn-primary btn-sm" id="examSubmit"><i class="bi bi-check2-circle"></i> Submit Exam</button>' : '<button class="btn btn-primary btn-sm" id="examNext">Next <i class="bi bi-arrow-right"></i></button>'}
@@ -793,12 +810,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     host.querySelectorAll('[data-opt]').forEach(inp => inp.addEventListener('change', () => {
       examState.answers[examState.current] = parseInt(inp.dataset.opt);
+      saveExamProgress();
       renderExamQuestion();
     }));
     document.querySelector('#examPrev')?.addEventListener('click', () => { examState.current = Math.max(0, examState.current - 1); renderExamQuestion(); });
     document.querySelector('#examNext')?.addEventListener('click', () => { examState.current = Math.min(examState.questions.length - 1, examState.current + 1); renderExamQuestion(); });
     document.querySelector('#examSubmit')?.addEventListener('click', () => submitRealExam(false));
     document.querySelectorAll('[data-goto]').forEach(btn => btn.addEventListener('click', () => { examState.current = parseInt(btn.dataset.goto); renderExamQuestion(); }));
+  }
+  // Answers are saved as the student goes (shortly after each pick), so
+  // coming back after a closed page or dropped connection keeps them.
+  let saveTimer = null;
+  function saveExamProgress() {
+    clearTimeout(saveTimer);
+    const st = examState;
+    saveTimer = setTimeout(() => {
+      if (!st || examState !== st) return;
+      PGCC_AUTH.apiFetch(`/student/exams/${st.examId}/progress`, {
+        method: 'POST', body: JSON.stringify({ attemptId: st.attemptId, answers: st.answers.map(a => (a === null ? -1 : a)) })
+      }).catch(() => { /* the final submit still sends every answer */ });
+    }, 600);
   }
   function formatClock(secs) {
     const m = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -820,7 +851,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   async function submitRealExam(timeExpired) {
     if (examState.timerHandle) clearInterval(examState.timerHandle);
+    clearTimeout(saveTimer); // the submit carries every answer
     const host = document.querySelector('#cbtExamHost');
+    if (!timeExpired) {
+      const blank = examState.answers.filter(a => a === null).length;
+      if (blank && !confirm(`You have ${blank} unanswered question${blank === 1 ? '' : 's'}. Unanswered questions count as wrong.\n\nSubmit anyway?`)) { startExamTimer(); return; }
+    }
     try {
       const result = await PGCC_AUTH.apiFetch(`/student/exams/${examState.examId}/submit`, {
         method: 'POST',
@@ -831,9 +867,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       // refresh overall grade display since exam score feeds into it
       try {
         const refreshed = await PGCC_AUTH.apiFetch('/student/me');
-        me.overallGrade = refreshed.overallGrade; me.examScore = refreshed.examScore;
+        me.overallGrade = refreshed.overallGrade; me.examScore = refreshed.examScore; me.grade = refreshed.grade;
         const ringHost = document.querySelector('#resultsRing');
         if (ringHost) { ringHost.innerHTML = PGCC_UI.ring(me.overallGrade, 170, 14); PGCC_UI.animateRings(ringHost); }
+        const gradeHost = document.querySelector('#gradeBreakdownHost');
+        if (gradeHost && me.grade) gradeHost.innerHTML = PGCC_UI.gradeBreakdown(me.grade, { forStudent: true });
+        renderStatCards();
       } catch (e) { /* non-critical */ }
     } catch (err) {
       host.innerHTML = `<div class="panel text-center" style="padding:40px;"><p class="muted">Could not submit: ${err.message}</p></div>`;
@@ -876,10 +915,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         ${review.map((r, i) => `
           <div class="panel" style="border-left:4px solid ${r.isCorrect ? 'var(--green-500)' : 'var(--coral)'};">
             <span class="exam-q-num">Question ${i + 1} ${r.isCorrect ? '<span class="pill pill-green">Correct</span>' : '<span class="pill pill-coral">Incorrect</span>'}</span>
-            <h4 style="margin:10px 0 14px;">${r.questionText}</h4>
+            <h4 style="margin:10px 0 14px;white-space:pre-wrap;">${escText(r.questionText)}</h4>
+            ${r.selectedIndex < 0 ? '<p class="muted" style="font-size:12.5px;margin:-6px 0 10px;">Not answered</p>' : ''}
             ${r.options.map((opt, oi) => `
               <div class="exam-option" style="${oi === r.correctIndex ? 'border-color:var(--green-500);background:var(--green-100);' : oi === r.selectedIndex && !r.isCorrect ? 'border-color:var(--coral);background:#fceae7;' : ''}cursor:default;">
-                <span>${opt}</span>${oi === r.correctIndex ? '<i class="bi bi-check2-circle" style="margin-left:auto;color:var(--green-700);"></i>' : oi === r.selectedIndex && !r.isCorrect ? '<i class="bi bi-x-circle" style="margin-left:auto;color:var(--coral);"></i>' : ''}
+                <span>${escText(opt)}</span>${oi === r.correctIndex ? '<i class="bi bi-check2-circle" style="margin-left:auto;color:var(--green-700);"></i>' : oi === r.selectedIndex && !r.isCorrect ? '<i class="bi bi-x-circle" style="margin-left:auto;color:var(--coral);"></i>' : ''}
               </div>`).join('')}
           </div>`).join('')}
         <button class="btn btn-outline" id="backToExamsBtn2"><i class="bi bi-arrow-left"></i> Back to Exams</button>
@@ -890,7 +930,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   /* ---------- Results (real — module progress + exam scores) ---------- */
   const resultsBody = document.querySelector('#resultsTableBody');
   if (resultsBody) {
-    if (me && realCourse) {
+    if (me && me.grade) {
+      // Full breakdown: modules + every module exam + final exam → overall grade.
+      const table = resultsBody.closest('.table-wrap');
+      if (table) table.outerHTML = `<div id="gradeBreakdownHost">${PGCC_UI.gradeBreakdown(me.grade, { forStudent: true })}</div>`;
+    } else if (me && realCourse) {
       const rows = [];
       rows.push(`<tr><td><b>${realCourse.title}</b></td><td><span class="pill pill-outline">Modules</span></td><td>${me.completedModules}/${me.totalModules} complete</td><td><span class="pill pill-sky">${me.progress}%</span></td><td>—</td></tr>`);
       if (me.examScore !== null) {

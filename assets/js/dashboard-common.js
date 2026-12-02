@@ -205,6 +205,33 @@ const PGCC_UI = {
     });
   },
 
+  /* ---------- Grade breakdown table (student, tutor and admin pages) ----------
+     g = the server's grade breakdown: modules + each module exam + final exam. */
+  gradeBreakdown(g, { forStudent = false } = {}) {
+    if (!g) return '<p class="muted">No grade yet.</p>';
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const pts = (p, max) => `<b>${p}</b><span class="muted"> / ${max}</span>`;
+    const you = forStudent ? 'You' : 'Student';
+    const examLine = e => e.taken
+      ? `${e.correct}/${e.total} correct (${e.percent}%)`
+      : '<span class="muted">Not written yet — counts 0 until written</span>';
+    const rows = [
+      `<tr><td><b>Modules finished</b><br><span class="muted" style="font-size:12px;">${g.modules.completed} of ${g.modules.total} modules</span></td><td>${pts(g.modules.points, g.modules.maxPoints)}</td></tr>`,
+      g.moduleExams.count
+        ? `<tr><td colspan="2" style="background:var(--paper-2);"><b>Module exams</b> <span class="muted" style="font-size:12px;">— ${g.weights.moduleExams} points shared by ${g.moduleExams.count} exam${g.moduleExams.count === 1 ? '' : 's'} · ${g.moduleExams.taken} written</span></td></tr>` +
+          g.moduleExams.exams.map(e => `<tr><td style="padding-left:22px;">${esc(e.moduleTitle || e.title)}<br><span style="font-size:12px;">${examLine(e)}</span></td><td>${pts(e.points, e.maxPoints)}</td></tr>`).join('') +
+          `<tr><td style="padding-left:22px;"><i>Module exams total</i></td><td>${pts(g.moduleExams.points, g.moduleExams.maxPoints)}</td></tr>`
+        : `<tr><td><b>Module exams</b><br><span class="muted" style="font-size:12px;">No module exams have been set for this course yet</span></td><td class="muted">—</td></tr>`,
+      g.finalExam
+        ? `<tr><td><b>Final exam</b><br><span style="font-size:12px;">${examLine(g.finalExam)}</span></td><td>${pts(g.finalExam.points, g.finalExam.maxPoints)}</td></tr>`
+        : `<tr><td><b>Final exam</b><br><span class="muted" style="font-size:12px;">Not set for this course yet</span></td><td class="muted">—</td></tr>`
+    ];
+    return `
+      <div class="table-wrap"><table class="data-table grade-breakdown"><thead><tr><th>Part</th><th>Points</th></tr></thead><tbody>${rows.join('')}
+        <tr><td><b>Overall grade</b></td><td><b style="font-size:17px;color:var(--green-700);">${g.overall}%</b></td></tr></tbody></table></div>
+      <p class="hint" style="margin-top:8px;">Points come from results only: modules by how many are finished, each exam by how many questions ${you.toLowerCase() === 'you' ? 'you get' : 'the student gets'} right — e.g. 20 of 40 correct on the final earns half of its ${g.weights.finalExam} points.${g.scaled ? ' Some parts have no exams yet, so the overall grade is worked out from the parts that exist.' : ''}</p>`;
+  },
+
   /* ---------- SVG ring (donut) chart ---------- */
   ring(percent, size = 150, stroke = 12, color = 'var(--green-500)') {
     const r = (size - stroke) / 2;

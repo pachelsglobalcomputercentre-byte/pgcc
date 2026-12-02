@@ -11,7 +11,11 @@ const examSchema = new mongoose.Schema({
   title: { type: String, required: true },
   course: { type: String, required: true }, // matches Course.title
   durationMinutes: { type: Number, default: 30 },
-  requiredModulesCompleted: { type: Number, default: 0 }, // student must finish this many modules first
+  // 'module' — one exam per module; opens when that module is finished.
+  // 'final'  — one per course; opens when every module is finished.
+  kind: { type: String, enum: ['module', 'final'], default: 'module' },
+  moduleId: { type: String, default: '' }, // the module (Course.modules[]._id) a module exam belongs to
+  requiredModulesCompleted: { type: Number, default: 0 }, // older exams without a module: finish this many modules first
   questions: [questionSchema],
   // Admin-made exams are live straight away. A tutor's new exam or edit is a
   // draft (hidden from students) until the admin approves it. Exams saved

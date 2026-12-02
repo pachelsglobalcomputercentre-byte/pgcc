@@ -38,7 +38,7 @@ async function touchStreak(user) {
   return user.streakCount;
 }
 
-const { computeModuleProgress, computeOverallGrade } = require('../utils/progress');
+const { computeModuleProgress, computeOverallGrade, examUnlock } = require('../utils/progress');
 
 
 /* GET /api/student/me — real profile + progress + updates the streak */
@@ -49,14 +49,14 @@ router.get('/me', requireAuth, requireRole('student'), async (req, res) => {
   const streakCount = await touchStreak(user);
   const app = user.applicationId;
 
-  let progress = 0, totalModules = 0, completedModules = 0, overallGrade = 0, examScore = null;
+  let progress = 0, totalModules = 0, completedModules = 0, overallGrade = 0, examScore = null, grade = null;
   if (app) {
     const course = await Course.findOne({ title: app.course, status: 'published' });
     if (course) {
       const mod = await computeModuleProgress(course, app);
       progress = mod.progressPercent; totalModules = mod.totalModules; completedModules = mod.completedModules;
-      const grade = await computeOverallGrade(course, app, user._id);
-      overallGrade = grade.overall; examScore = grade.examScore;
+      const g = await computeOverallGrade(course, app, user._id);
+      overallGrade = g.overall; examScore = g.examScore; grade = g.breakdown;
     }
   }
 
@@ -68,7 +68,7 @@ router.get('/me', requireAuth, requireRole('student'), async (req, res) => {
     state: app?.state || '', lga: app?.lga || '', gender: app?.gender || '', dob: app?.dob || '',
     nin: app?.nin || '', qualification: app?.qualification || '', currentStage: app?.currentStage || '',
     enrolledCoursesCount: app?.course ? 1 : 0,
-    progress, totalModules, completedModules, overallGrade, examScore
+    progress, totalModules, completedModules, overallGrade, examScore, grade
   });
 });
 
@@ -400,88 +400,134 @@ router.post('/assignments/:id/submit', requireAuth, requireRole('student'), uplo
   res.json(sub);
 });
 
-/* ---------- Exams — locked until enough modules are done, one attempt only ---------- */
-router.get('/exams', requireAuth, requireRole('student'), async (req, res) => {
-  const user = await User.findById(req.user.uid).populate('applicationId');
-  const app = user.applicationId;
-  if (!app || !app.course) return res.json([]);
+/* ---------- Exams ----------
+   One exam per module (opens when that module is finished) and one final
+   exam (opens when every module is finished). One attempt each; the timer
+   runs on the server, so closing the page doesn't reset it. */
+const EXAM_GRACE_MS = 2 * 60 * 1000; // allowance for a slow connection at "time up"
 
+/** The student's application + published course, or null. */
+async function studentCourseCtx(userId) {
+  const user = await User.findById(userId).populate('applicationId');
+  const app = user?.applicationId;
+  if (!app || !app.course) return null;
   const course = await Course.findOne({ title: app.course, status: 'published' });
-  const completedModules = course ? (await computeModuleProgress(course, app)).completedModules : 0;
+  const prog = course ? await computeModuleProgress(course, app) : { moduleStates: [], totalModules: 0, completedModules: 0 };
+  return { user, app, course, prog };
+}
+const examDeadline = (attempt, exam) => new Date(new Date(attempt.startedAt).getTime() + (exam.durationMinutes || 30) * 60000);
+
+/** Marks one attempt and saves it. Answers sent after the time (plus grace)
+    don't count — except answers already saved in time (savedInTime). */
+async function gradeAttempt(attempt, exam, answers, { timeExpired = false, savedInTime = false } = {}) {
+  const late = !savedInTime && Date.now() > examDeadline(attempt, exam).getTime() + EXAM_GRACE_MS;
+  const given = !late && Array.isArray(answers) ? answers : (Array.isArray(attempt.answers) ? attempt.answers : []);
+  let correctCount = 0;
+  const review = exam.questions.map((q, i) => {
+    const selected = Number.isInteger(given[i]) ? given[i] : -1;
+    const isCorrect = selected === q.correctIndex;
+    if (isCorrect) correctCount++;
+    return { questionText: q.questionText, options: q.options, selectedIndex: selected, correctIndex: q.correctIndex, isCorrect };
+  });
+  const total = exam.questions.length;
+  attempt.answers = review.map(r => r.selectedIndex);
+  attempt.correctCount = correctCount;
+  attempt.totalQuestions = total;
+  attempt.score = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+  attempt.timeExpired = !!timeExpired || late;
+  attempt.submittedAt = new Date();
+  await attempt.save();
+  return { score: attempt.score, correctCount, totalQuestions: total, review, late };
+}
+
+router.get('/exams', requireAuth, requireRole('student'), async (req, res) => {
+  const ctx = await studentCourseCtx(req.user.uid);
+  if (!ctx) return res.json([]);
+  const { user, app, course, prog } = ctx;
 
   const exams = await Exam.find({ course: app.course, status: { $ne: 'draft' } }).select('-questions.correctIndex');
-  const attempts = await ExamAttempt.find({ userId: user._id, submittedAt: { $ne: null } });
+  const attempts = await ExamAttempt.find({ userId: user._id, examId: { $in: exams.map(e => e._id) } });
+  const order = new Map((course?.modules || []).map((m, i) => [String(m._id), i]));
+  exams.sort((a, b) => (a.kind === 'final') - (b.kind === 'final') || (order.get(String(a.moduleId)) ?? 999) - (order.get(String(b.moduleId)) ?? 999));
 
   res.json(exams.map(e => {
-    const attempt = attempts.find(a => String(a.examId) === String(e._id));
-    const locked = completedModules < (e.requiredModulesCompleted || 0);
+    const done = attempts.find(a => String(a.examId) === String(e._id) && a.submittedAt);
+    const open = attempts.find(a => String(a.examId) === String(e._id) && !a.submittedAt);
+    const { locked, reason } = examUnlock(e, course, prog);
+    const idx = order.get(String(e.moduleId));
     return {
       _id: e._id, title: e.title, course: e.course, durationMinutes: e.durationMinutes,
+      kind: e.kind || 'module', moduleTitle: idx !== undefined ? `Module ${idx + 1}: ${course.modules[idx].title}` : '',
       questionCount: e.questions.length, requiredModulesCompleted: e.requiredModulesCompleted || 0,
-      locked, score: attempt ? attempt.score : null, attempted: !!attempt
+      locked: !done && locked, lockedReason: done ? '' : reason,
+      inProgress: !!open && !done,
+      attempted: !!done, score: done ? done.score : null,
+      correctCount: done ? done.correctCount : null, totalQuestions: done ? done.totalQuestions : null
     };
   }));
 });
 
 router.get('/exams/:id/start', requireAuth, requireRole('student'), async (req, res) => {
-  const user = await User.findById(req.user.uid).populate('applicationId');
-  const exam = await Exam.findById(req.params.id);
+  const ctx = await studentCourseCtx(req.user.uid);
+  const exam = /^[a-f0-9]{24}$/i.test(req.params.id) ? await Exam.findById(req.params.id) : null;
   // Only live exams of the student's own course.
-  if (!exam || exam.status === 'draft' || !user.applicationId || exam.course !== user.applicationId.course) {
+  if (!ctx || !exam || exam.status === 'draft' || exam.course !== ctx.app.course) {
     return res.status(404).json({ error: 'Exam not found.' });
   }
-
   const existing = await ExamAttempt.findOne({ examId: exam._id, userId: req.user.uid, submittedAt: { $ne: null } });
   if (existing) return res.status(403).json({ error: 'This exam has already been taken and cannot be retaken.' });
 
-  const app = user.applicationId;
-  const course = app ? await Course.findOne({ title: app.course, status: 'published' }) : null;
-  const completedModules = course ? (await computeModuleProgress(course, app)).completedModules : 0;
-  if (completedModules < (exam.requiredModulesCompleted || 0)) {
-    return res.status(403).json({ error: `Complete ${exam.requiredModulesCompleted} module(s) before this exam unlocks.` });
+  // Coming back to an exam already started: same attempt, same clock.
+  let attempt = await ExamAttempt.findOne({ examId: exam._id, userId: req.user.uid, submittedAt: null });
+  if (attempt && Date.now() > examDeadline(attempt, exam).getTime()) {
+    await gradeAttempt(attempt, exam, attempt.answers || [], { timeExpired: true, savedInTime: true });
+    return res.status(403).json({ error: 'Your time for this exam ran out, so it has been submitted. Open Review to see your result.' });
   }
-
-  const attempt = await ExamAttempt.create({ examId: exam._id, userId: req.user.uid, startedAt: new Date() });
+  if (!attempt) {
+    const { locked, reason } = examUnlock(exam, ctx.course, ctx.prog);
+    if (locked) return res.status(403).json({ error: `${reason} — then this exam opens.` });
+    attempt = await ExamAttempt.create({ examId: exam._id, userId: req.user.uid, applicationId: ctx.app._id, startedAt: new Date() });
+  }
 
   res.json({
     attemptId: attempt._id,
     title: exam.title,
+    kind: exam.kind || 'module',
     durationMinutes: exam.durationMinutes,
+    secondsLeft: Math.max(0, Math.floor((examDeadline(attempt, exam).getTime() - Date.now()) / 1000)),
+    resumed: Date.now() - new Date(attempt.startedAt).getTime() > 5000,
+    answers: exam.questions.map((_, i) => (Number.isInteger(attempt.answers?.[i]) && attempt.answers[i] >= 0 ? attempt.answers[i] : null)),
     questions: exam.questions.map(q => ({ _id: q._id, questionText: q.questionText, options: q.options, imageUrl: q.imageUrl }))
   });
 });
 
-router.post('/exams/:id/submit', requireAuth, requireRole('student'), async (req, res) => {
-  const { attemptId, answers, timeExpired } = req.body;
-  const exam = await Exam.findById(req.params.id);
-  if (!exam) return res.status(404).json({ error: 'Exam not found.' });
-  const attempt = await ExamAttempt.findById(attemptId);
-  if (!attempt || String(attempt.userId) !== String(req.user.uid)) return res.status(404).json({ error: 'Attempt not found.' });
-  if (attempt.submittedAt) return res.status(403).json({ error: 'This attempt was already submitted.' });
-
-  const total = exam.questions.length;
-  let correctCount = 0;
-  const review = exam.questions.map((q, i) => {
-    const selected = Array.isArray(answers) && answers[i] !== undefined ? answers[i] : -1;
-    const isCorrect = selected === q.correctIndex;
-    if (isCorrect) correctCount++;
-    return { questionText: q.questionText, options: q.options, selectedIndex: selected, correctIndex: q.correctIndex, isCorrect };
-  });
-  const score = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-
-  attempt.answers = answers || [];
-  attempt.score = score;
-  attempt.correctCount = correctCount;
-  attempt.totalQuestions = total;
-  attempt.timeExpired = !!timeExpired;
-  attempt.submittedAt = new Date();
+/* POST /exams/:id/progress — { attemptId, answers } saves answers as the
+   student goes, so coming back after a closed page keeps them. */
+router.post('/exams/:id/progress', requireAuth, requireRole('student'), async (req, res) => {
+  const { attemptId, answers } = req.body || {};
+  const exam = /^[a-f0-9]{24}$/i.test(req.params.id) ? await Exam.findById(req.params.id).select('durationMinutes questions._id') : null;
+  const attempt = exam && /^[a-f0-9]{24}$/i.test(String(attemptId || '')) ? await ExamAttempt.findById(attemptId) : null;
+  if (!attempt || String(attempt.userId) !== String(req.user.uid) || String(attempt.examId) !== String(exam._id)) return res.status(404).json({ error: 'Attempt not found.' });
+  if (attempt.submittedAt) return res.status(403).json({ error: 'This exam was already submitted.' });
+  if (Date.now() > examDeadline(attempt, exam).getTime() + EXAM_GRACE_MS) return res.status(403).json({ error: 'Time is up for this exam.' });
+  if (!Array.isArray(answers)) return res.status(400).json({ error: 'answers must be a list.' });
+  attempt.answers = exam.questions.map((_, i) => (Number.isInteger(answers[i]) && answers[i] >= 0 && answers[i] <= 3 ? answers[i] : -1));
   await attempt.save();
+  res.json({ saved: true });
+});
 
-  res.json({ score, correctCount, totalQuestions: total, review });
+router.post('/exams/:id/submit', requireAuth, requireRole('student'), async (req, res) => {
+  const { attemptId, answers, timeExpired } = req.body || {};
+  const exam = /^[a-f0-9]{24}$/i.test(req.params.id) ? await Exam.findById(req.params.id) : null;
+  if (!exam) return res.status(404).json({ error: 'Exam not found.' });
+  const attempt = /^[a-f0-9]{24}$/i.test(String(attemptId || '')) ? await ExamAttempt.findById(attemptId) : null;
+  if (!attempt || String(attempt.userId) !== String(req.user.uid) || String(attempt.examId) !== String(exam._id)) return res.status(404).json({ error: 'Attempt not found.' });
+  if (attempt.submittedAt) return res.status(403).json({ error: 'This attempt was already submitted.' });
+  res.json(await gradeAttempt(attempt, exam, answers, { timeExpired }));
 });
 
 router.get('/exams/:id/attempt', requireAuth, requireRole('student'), async (req, res) => {
-  const exam = await Exam.findById(req.params.id);
+  const exam = /^[a-f0-9]{24}$/i.test(req.params.id) ? await Exam.findById(req.params.id) : null;
   if (!exam) return res.status(404).json({ error: 'Exam not found.' });
   const attempt = await ExamAttempt.findOne({ examId: exam._id, userId: req.user.uid, submittedAt: { $ne: null } });
   if (!attempt) return res.status(404).json({ error: 'No attempt found.' });

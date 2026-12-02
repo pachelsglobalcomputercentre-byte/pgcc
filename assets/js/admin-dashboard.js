@@ -186,8 +186,15 @@ document.addEventListener('DOMContentLoaded', () => {
       ${s.payments.length ? s.payments.map(p => `
         <div class="list-row"><div class="ic" style="background:var(--green-100);color:var(--green-700);"><i class="bi bi-cash"></i></div>
         <div class="body"><b>₦${p.amount.toLocaleString()}</b><span>${p.method === 'cash' ? 'Cash' : 'Flutterwave'}</span></div><div class="meta">${new Date(p.date).toLocaleDateString()}</div></div>`).join('')
-        : '<p class="muted" style="font-size:13.5px;">No payments recorded yet.</p>'}`;
+        : '<p class="muted" style="font-size:13.5px;">No payments recorded yet.</p>'}
+      <p class="eyebrow" style="margin-top:20px;">GRADE &amp; EXAMS</p>
+      <div id="studentGradeHost"><p class="muted" style="font-size:13.5px;">${s.applicationId ? 'Loading…' : 'No application on file.'}</p></div>`;
     document.querySelector('#studentDetailModal').classList.add('open');
+    if (s.applicationId) {
+      PGCC_AUTH.apiFetch(`/exams/grades/${s.applicationId}`)
+        .then(r => { const host = document.querySelector('#studentGradeHost'); if (host) host.innerHTML = PGCC_UI.gradeBreakdown(r.grade); })
+        .catch(err => { const host = document.querySelector('#studentGradeHost'); if (host) host.innerHTML = `<p class="muted">${escHtml(err.message)}</p>`; });
+    }
   }
 
   document.querySelectorAll('.chip[data-student-filter]').forEach(chip => chip.addEventListener('click', () => {
@@ -657,6 +664,7 @@ document.addEventListener('DOMContentLoaded', () => {
       liveCourses = null;
     }
     renderCoursesGrid();
+    loadExams(); // the Exams list shows each course's module count
   }
 
   let activeCourseFilter = 'all';
@@ -765,8 +773,9 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelector('#courseLevelInput').value = course.level || 'Beginner';
       document.querySelector('#courseDeliveryModeInput').value = course.deliveryMode || 'online';
       document.querySelector('#courseDescriptionInput').value = course.description || '';
-      document.querySelector('#courseModuleWeightInput').value = course.moduleWeight ?? 40;
-      document.querySelector('#courseExamWeightInput').value = course.examWeight ?? 60;
+      document.querySelector('#courseWeightModulesInput').value = course.gradeWeights?.modules ?? 30;
+      document.querySelector('#courseWeightModuleExamsInput').value = course.gradeWeights?.moduleExams ?? 40;
+      document.querySelector('#courseWeightFinalInput').value = course.gradeWeights?.finalExam ?? 30;
       renderModules(course);
       renderCourseStatusBanner(course);
     }
@@ -806,8 +815,9 @@ document.addEventListener('DOMContentLoaded', () => {
     fd.append('price', document.querySelector('#coursePriceInput').value);
     fd.append('level', document.querySelector('#courseLevelInput').value);
     fd.append('description', document.querySelector('#courseDescriptionInput').value);
-    fd.append('moduleWeight', document.querySelector('#courseModuleWeightInput').value);
-    fd.append('examWeight', document.querySelector('#courseExamWeightInput').value);
+    fd.append('weightModules', document.querySelector('#courseWeightModulesInput').value);
+    fd.append('weightModuleExams', document.querySelector('#courseWeightModuleExamsInput').value);
+    fd.append('weightFinalExam', document.querySelector('#courseWeightFinalInput').value);
     const imageFile = document.querySelector('#courseImageInput').files[0];
     if (imageFile) fd.append('image', imageFile);
 
@@ -1509,6 +1519,20 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentExamId = null;
   let currentQuestions = [];
 
+  const MODULE_EXAM_QUESTIONS = 20; // must match the server
+  function examTypeCell(e) {
+    if (e.kind === 'final') return '<span class="pill pill-sky" style="font-size:11px;"><i class="bi bi-trophy"></i> Final exam</span><br><span class="muted" style="font-size:11.5px;">After all modules</span>';
+    if (e.moduleLabel) return `<span class="pill pill-outline" style="font-size:11px;">Module exam</span><br><span class="muted" style="font-size:11.5px;">After ${escHtml(e.moduleLabel)}</span>`;
+    return `<span class="pill pill-amber" style="font-size:11px;">No module set</span><br><span class="muted" style="font-size:11.5px;">Edit to choose its module</span>`;
+  }
+  /** e.g. "5 of 20 module exams · final exam ✓" for a course's group header. */
+  function examCoverage(courseTitle, list) {
+    const course = (liveCourses || []).find(c => c.title === courseTitle);
+    const withExam = list.filter(e => e.kind !== 'final' && e.moduleLabel).length;
+    const hasFinal = list.some(e => e.kind === 'final');
+    const modulePart = course ? `${withExam} of ${course.modules.length} module exam${course.modules.length === 1 ? '' : 's'}` : `${withExam} module exam${withExam === 1 ? '' : 's'}`;
+    return `· ${modulePart} · ${hasFinal ? 'final exam ✓' : 'no final exam yet'}`;
+  }
   async function loadExams() {
     const body = document.querySelector('#adminExamsBody');
     if (!body) return;
@@ -1524,10 +1548,10 @@ document.addEventListener('DOMContentLoaded', () => {
       exams.forEach(e => { (groups[e.course] = groups[e.course] || []).push(e); });
 
       body.innerHTML = Object.entries(groups).map(([course, list]) => `
-        <tr class="group-header-row"><td colspan="6" style="background:var(--paper-2);padding:12px 16px;"><b style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--green-700);"><i class="bi bi-collection"></i> ${course}</b> <span class="muted" style="font-size:12px;">(${list.length})</span></td></tr>
+        <tr class="group-header-row"><td colspan="6" style="background:var(--paper-2);padding:12px 16px;"><b style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--green-700);"><i class="bi bi-collection"></i> ${escHtml(course)}</b> <span class="muted" style="font-size:12px;">${examCoverage(course, list)}</span></td></tr>
         ${list.map(e => `
         <tr><td><b>${escHtml(e.title)}</b><br>${e.status === 'draft' ? `<span class="pill pill-amber" style="font-size:10.5px;">Awaiting approval${e.lastEditedBy?.name ? ' · by ' + escHtml(e.lastEditedBy.name) : ''}</span>` : '<span class="pill pill-green" style="font-size:10.5px;">Live</span>'}</td><td>${escHtml(e.course)}</td><td>${e.durationMinutes} min</td><td>${e.questionCount}</td>
-        <td>${e.requiredModulesCompleted > 0 ? `<span class="pill pill-outline" style="font-size:11px;">${e.requiredModulesCompleted} module${e.requiredModulesCompleted === 1 ? '' : 's'}</span>` : `<span class="muted" style="font-size:12.5px;">No restriction</span>`}</td>
+        <td>${examTypeCell(e)}</td>
         <td class="row-actions">${e.status === 'draft' ? `<button class="btn btn-primary btn-sm" data-approve-exam="${e._id}" title="Make this exam visible to students"><i class="bi bi-check2-circle"></i> Approve</button>` : ''}<button class="icon-btn" data-edit-exam="${e._id}" title="Review / edit"><i class="bi bi-pencil"></i></button><button class="icon-btn" data-delete-exam="${e._id}"><i class="bi bi-trash3"></i></button></td></tr>`).join('')}`).join('');
       body.querySelectorAll('[data-approve-exam]').forEach(btn => btn.addEventListener('click', async () => {
         try {
@@ -1555,30 +1579,59 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#examEditorTitle').textContent = id ? 'Edit Exam' : 'Create Exam';
     document.querySelector('#examTitleInput').value = '';
     document.querySelector('#examDurationInput').value = 30;
-    document.querySelector('#examRequiredModulesInput').value = 0;
+    document.querySelector('#examKindInput').value = 'module';
     document.querySelector('#examPasteInput').value = '';
     document.querySelector('#examEditorMsg').style.display = 'none';
 
     const courseSel = document.querySelector('#examCourseSelectInput');
-    courseSel.innerHTML = (Array.isArray(liveCourses) ? liveCourses : D.courses).map(c => `<option>${c.title}</option>`).join('');
+    courseSel.innerHTML = (Array.isArray(liveCourses) ? liveCourses : D.courses).map(c => `<option>${escHtml(c.title)}</option>`).join('');
+    let selectedModuleId = '';
 
     if (id) {
       try {
         const exam = await PGCC_AUTH.apiFetch(`/exams/${id}`);
         document.querySelector('#examTitleInput').value = exam.title;
         document.querySelector('#examDurationInput').value = exam.durationMinutes;
-        document.querySelector('#examRequiredModulesInput').value = exam.requiredModulesCompleted || 0;
+        document.querySelector('#examKindInput').value = exam.kind === 'final' ? 'final' : 'module';
+        selectedModuleId = exam.moduleId || '';
         courseSel.value = exam.course;
         currentQuestions = exam.questions.map(q => ({ ...q }));
       } catch (err) {
         PGCC_UI.toast('Could not load exam: ' + err.message, 'bi-exclamation-triangle');
       }
     }
-    renderQuestionBank();
+    await fillExamModules(selectedModuleId);
     document.querySelectorAll('.dash-section').forEach(s => s.classList.toggle('active', s.id === 'exam-editor'));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   document.querySelector('#addExamBtn')?.addEventListener('click', () => openExamEditor(null));
+
+  /* Module list for the chosen course; modules that already have an exam are marked. */
+  let examListCache = [];
+  async function fillExamModules(selectedId = document.querySelector('#examModuleInput').value) {
+    const title = document.querySelector('#examCourseSelectInput').value;
+    const course = (liveCourses || []).find(c => c.title === title);
+    const modules = course?.modules || [];
+    try { examListCache = await PGCC_AUTH.apiFetch('/exams'); } catch (e) { /* keep the last list */ }
+    const kindSel = document.querySelector('#examKindInput');
+    const finalExists = examListCache.some(e => e.course === title && e.kind === 'final' && String(e._id) !== String(currentExamId));
+    const finalOpt = kindSel.querySelector('option[value="final"]');
+    finalOpt.textContent = finalExists ? 'Final exam — this course already has one' : 'Final exam — opens when every module is finished';
+    finalOpt.disabled = finalExists;
+    if (finalExists && kindSel.value === 'final') kindSel.value = 'module';
+    const kind = kindSel.value;
+    document.querySelector('#examModuleField').style.display = kind === 'final' ? 'none' : '';
+    const taken = new Map(examListCache.filter(e => e.course === title && e.kind !== 'final' && e.moduleId && String(e._id) !== String(currentExamId)).map(e => [String(e.moduleId), e.title]));
+    const sel = document.querySelector('#examModuleInput');
+    sel.innerHTML = modules.length
+      ? `<option value="">Choose a module…</option>` + modules.map((m, i) => `<option value="${m._id}" ${taken.has(String(m._id)) ? 'disabled' : ''}>Module ${i + 1}: ${escHtml(m.title)}${taken.has(String(m._id)) ? ' — has an exam' : ''}</option>`).join('')
+      : '<option value="">This course has no modules yet</option>';
+    if (selectedId && modules.some(m => String(m._id) === String(selectedId))) sel.value = selectedId;
+    document.querySelector('#examModuleHint').textContent = modules.length ? `${taken.size} of ${modules.length} modules already have an exam.` : '';
+    renderQuestionBank();
+  }
+  document.querySelector('#examCourseSelectInput')?.addEventListener('change', () => fillExamModules(''));
+  document.querySelector('#examKindInput')?.addEventListener('change', () => fillExamModules());
 
   /* ---------- Parsing: numbered "1. Question / A. / B. / C. / D. / Correct Answer: X" format ---------- */
   function parseNumberedFormat(text) {
@@ -1651,6 +1704,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderQuestionBank() {
     document.querySelector('#questionCount').textContent = currentQuestions.length;
+    const isModuleExam = document.querySelector('#examKindInput')?.value !== 'final';
+    const target = document.querySelector('#questionTarget');
+    if (target) {
+      const n = currentQuestions.length, ok = n === MODULE_EXAM_QUESTIONS;
+      target.innerHTML = isModuleExam ? ` of ${MODULE_EXAM_QUESTIONS} <span class="pill ${ok ? 'pill-green' : 'pill-amber'}" style="font-size:11px;vertical-align:middle;">${ok ? 'Ready' : n < MODULE_EXAM_QUESTIONS ? `${MODULE_EXAM_QUESTIONS - n} more needed` : `${n - MODULE_EXAM_QUESTIONS} too many`}</span>` : '';
+    }
     const host = document.querySelector('#questionBankList');
     if (!currentQuestions.length) {
       host.innerHTML = `<p class="muted" style="font-size:13.5px;">No questions yet — paste formatted text above, import a file, or add one manually.</p>`;
@@ -1690,9 +1749,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const title = document.querySelector('#examTitleInput').value.trim();
     const course = document.querySelector('#examCourseSelectInput').value;
     const durationMinutes = Number(document.querySelector('#examDurationInput').value) || 30;
-    const requiredModulesCompleted = Number(document.querySelector('#examRequiredModulesInput').value) || 0;
+    const kind = document.querySelector('#examKindInput').value;
+    const moduleId = kind === 'final' ? '' : document.querySelector('#examModuleInput').value;
 
     if (!title || !course) { msg.textContent = 'Title and course are required.'; msg.style.display = 'block'; return; }
+    if (kind !== 'final' && !moduleId) { msg.textContent = 'Choose which module this exam is for.'; msg.style.display = 'block'; return; }
+    if (kind !== 'final' && currentQuestions.length !== MODULE_EXAM_QUESTIONS) { msg.textContent = `A module exam needs exactly ${MODULE_EXAM_QUESTIONS} questions — this one has ${currentQuestions.length}.`; msg.style.display = 'block'; return; }
     if (!currentQuestions.length) { msg.textContent = 'Add at least one question first.'; msg.style.display = 'block'; return; }
     const invalid = currentQuestions.some(q => !q.questionText || q.options.some(o => !o));
     if (invalid) { msg.textContent = 'Every question needs text and all 4 options filled in.'; msg.style.display = 'block'; return; }
@@ -1701,7 +1763,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const original = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Saving…';
     try {
-      const payload = { title, course, durationMinutes, questions: currentQuestions };
+      const payload = { title, course, durationMinutes, kind, moduleId, questions: currentQuestions };
       if (currentExamId) await PGCC_AUTH.apiFetch(`/exams/${currentExamId}`, { method: 'PUT', body: JSON.stringify(payload) });
       else await PGCC_AUTH.apiFetch('/exams', { method: 'POST', body: JSON.stringify(payload) });
       PGCC_UI.toast('Exam saved', 'bi-check2-circle');
