@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const Course = require('../models/Course');
 const Application = require('../models/Application');
+const Position = require('../models/Position');
 const Settings = require('../models/Settings');
 const GalleryPhoto = require('../models/GalleryPhoto');
 const Subscriber = require('../models/Subscriber');
@@ -17,22 +18,31 @@ const { requireAuth, requireRole } = require('../middleware/auth');
    ========================================================= */
 const router = express.Router();
 const admin = [requireAuth, requireRole('admin')];
+// Same rule as the Careers list: open until the end of its deadline day.
+const isAccepting = p => !p.deadline || new Date(p.deadline).setHours(23, 59, 59, 999) >= Date.now();
 const isId = id => /^[a-f0-9]{24}$/i.test(String(id));
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* GET /api/site — { stats, school } */
 router.get('/', async (req, res) => {
-  const [students, tutors, courses, outcome, reviews, settings] = await Promise.all([
+  const [students, tutors, courses, positions, outcome, reviews, settings] = await Promise.all([
     Application.countDocuments({ status: 'enrolled' }),
     User.countDocuments({ role: 'instructor', status: { $ne: 'suspended' } }),
-    Course.countDocuments({ status: 'published' }),
+    Course.find({ status: 'published' }).select('modules.lessons._id'),
+    Position.find({ status: 'open' }).select('deadline'),
     outcomes(),
     activeReviews(),
     Settings.findOne().select('address phone email')
   ]);
   res.json({
     // rating / completionRate are null until there is something to work from.
-    stats: { students, tutors, courses, graduates: outcome.graduates, completionRate: outcome.completionRate, rating: studentRating(reviews) },
+    stats: {
+      students, tutors, courses: courses.length,
+      modules: courses.reduce((n, c) => n + c.modules.length, 0),
+      lessons: courses.reduce((n, c) => n + c.modules.reduce((k, m) => k + m.lessons.length, 0), 0),
+      positions: positions.filter(isAccepting).length,
+      graduates: outcome.graduates, completionRate: outcome.completionRate, rating: studentRating(reviews)
+    },
     // Blank until the admin fills in Website Settings; pages then keep their own text.
     school: { address: settings?.address || '', phone: settings?.phone || '', email: settings?.email || '' }
   });
