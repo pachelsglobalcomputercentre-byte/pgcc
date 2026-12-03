@@ -2475,7 +2475,36 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) { body.innerHTML = `<tr><td colspan="3" class="muted">Could not load subscribers: ${escHtml(err.message)}</td></tr>`; }
   }
 
+  /* =========================================================
+     RATINGS & COMMENTS
+     ========================================================= */
+  async function loadReviews() {
+    const body = document.querySelector('#reviewsBody');
+    if (!body) return;
+    try {
+      const { rating, reviews } = await PGCC_AUTH.apiFetch('/reviews/all');
+      document.querySelector('#reviewsAverage').textContent = rating === null ? 'No student ratings yet' : `${rating} out of 5`;
+      body.innerHTML = reviews.map(r => `
+        <tr><td><b>${escHtml(r.name)}</b><br><span class="muted" style="font-size:12px;">${r.role === 'instructor' ? 'Tutor' : 'Student'}${r.detail ? ' · ' + escHtml(r.detail) : ''}</span></td>
+        <td style="white-space:nowrap;"><i class="bi bi-star-fill" style="color:var(--amber);"></i> ${r.rating}</td>
+        <td style="white-space:pre-wrap;min-width:220px;">${escHtml(r.comment)}</td>
+        <td><span class="pill ${r.hidden ? 'pill-amber' : 'pill-green'}">${r.hidden ? 'Hidden' : 'On website'}</span></td>
+        <td class="row-actions" style="white-space:nowrap;"><button class="btn btn-outline btn-sm" data-hide-review="${r._id}" data-hidden="${r.hidden}">${r.hidden ? 'Show' : 'Hide'}</button><button class="icon-btn" data-del-review="${r._id}" title="Delete"><i class="bi bi-trash3"></i></button></td></tr>`).join('')
+        || '<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-star"></i></div><h4>No comments yet</h4><p class="muted">The website keeps its sample testimonials until the first one is posted.</p></div></td></tr>';
+      body.querySelectorAll('[data-hide-review]').forEach(b => b.addEventListener('click', async () => {
+        try { await PGCC_AUTH.apiFetch(`/reviews/${b.dataset.hideReview}`, { method: 'PATCH', body: JSON.stringify({ hidden: b.dataset.hidden !== 'true' }) }); loadReviews(); }
+        catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+      }));
+      body.querySelectorAll('[data-del-review]').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm('Delete this rating and comment permanently?')) return;
+        try { await PGCC_AUTH.apiFetch(`/reviews/${b.dataset.delReview}`, { method: 'DELETE' }); loadReviews(); }
+        catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+      }));
+    } catch (err) { body.innerHTML = `<tr><td colspan="5" class="muted">Could not load comments: ${escHtml(err.message)}</td></tr>`; }
+  }
+
   /* ---------------- boot ---------------- */
+  loadReviews();
   loadGallery();
   loadSubscribers();
   loadOverview();

@@ -5,9 +5,8 @@
    so (or hides the box) — it never shows sample content.
 
    Markup hooks:
-     data-live="students"   filled with a live total; a total of 0
-                            hides its own box
-     data-live-group hidden shown once at least one total is in
+     data-live="students"   a live figure; "—" until there is one
+     data-after="%"         put after the figure
      data-school="address"  replaced by Website Settings when set
    ========================================================= */
 const PGCC_SITE = (() => {
@@ -83,13 +82,27 @@ const PGCC_SITE = (() => {
   }
   const galleryLink = p => `<a href="gallery.html"><img src="${esc(p.url)}" onerror="${ONERR}" alt="${esc(p.caption || 'Campus photo')}" loading="lazy"></a>`;
 
+  /** Real ratings and comments: { any, rating, reviews }, or null if the server can't be reached. */
+  async function reviews() {
+    try {
+      const r = await get('/reviews');
+      r.reviews.forEach(x => { x.who = [x.role === 'instructor' ? 'Tutor' : 'Student', x.detail].filter(Boolean).join(' · '); });
+      return r;
+    } catch (err) { return null; }
+  }
+  // People who comment are shown by their initial, not a photo.
+  const initial = (name, size, style = '') => `<span aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:50%;background:var(--green-100);color:var(--green-700);display:grid;place-items:center;font-weight:800;font-size:${Math.round(size * 0.42)}px;flex-shrink:0;${style}">${esc(String(name || '?').trim().charAt(0).toUpperCase())}</span>`;
+  const reviewCard = t => `
+    <div class="testi-card">
+      <div class="stars" aria-label="${t.rating} out of 5">${[1, 2, 3, 4, 5].map(n => `<i class="bi bi-star${n <= t.rating ? '-fill' : ''}"></i>`).join('')}</div>
+      <p class="quote" style="overflow-wrap:anywhere;">"${esc(t.comment)}"</p>
+      <div class="testi-person">${t.avatar ? `<img src="${esc(t.avatar)}" onerror="${ONERR}" alt="">` : initial(t.name, 42)}<div><b>${esc(t.name)}</b><span>${esc(t.who)}</span></div></div>
+    </div>`;
+
   function fillStats(stats) {
     document.querySelectorAll('[data-live]').forEach(el => {
-      const n = Number(stats[el.dataset.live]) || 0;
-      el.textContent = n.toLocaleString();
-      el.parentElement.hidden = !n;
-      el.parentElement.style.display = n ? '' : 'none';
-      if (n) el.closest('[data-live-group]')?.removeAttribute('hidden');
+      const n = stats[el.dataset.live];
+      el.textContent = typeof n === 'number' ? n.toLocaleString() + (el.dataset.after || '') : '—';
     });
   }
   function fillSchool(school) {
@@ -135,8 +148,8 @@ const PGCC_SITE = (() => {
   document.addEventListener('DOMContentLoaded', () => {
     wireSubscribe();
     get('/site').then(site => { fillStats(site.stats); fillSchool(site.school); })
-      .catch(() => { /* totals stay hidden; contact details keep the page's own text */ });
+      .catch(() => { /* figures stay as —; contact details keep the page's own text */ });
   });
 
-  return { get, esc, note, courses, courseCard, gallery, galleryLink };
+  return { get, esc, note, courses, courseCard, gallery, galleryLink, reviews, reviewCard, initial };
 })();

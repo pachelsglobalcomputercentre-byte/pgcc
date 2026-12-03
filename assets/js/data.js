@@ -4,8 +4,8 @@
    are NOT here: they come from the server.
 
    Still placeholder content, waiting for the school's own:
-     testimonials     — real quotes (with each person's permission)
-     adminInstructors — About page faculty (tutors' permission)
+     testimonials, adminInstructors — sample people; they leave the site
+                        as soon as a student or tutor posts a real comment
      gallery          — stock photos, replaced automatically as soon
                         as the admin uploads photos (Admin → Gallery)
    aiTutorSeed belongs to the AI Tutor, which is not built yet.

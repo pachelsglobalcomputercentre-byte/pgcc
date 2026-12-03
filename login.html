@@ -21,16 +21,16 @@
       <span class="brand-text"><span class="brand-name" style="color:#fff;">PGCC Institute</span><span class="brand-sub" style="color:#8fb198;">Pachels Global Computer Centre</span></span>
     </a>
     <div>
-      <p class="quote">"PGCC took me from knowing nothing about computers to building my own websites. My instructor never gave up on me."</p>
-      <div class="flex items-center gap-12" style="margin-top:22px;">
+      <p class="quote" id="loginQuote">"PGCC took me from knowing nothing about computers to building my own websites. My instructor never gave up on me."</p>
+      <div class="flex items-center gap-12" id="loginQuoteBy" style="margin-top:22px;">
         <img src="https://i.pravatar.cc/100?img=32" onerror="this.onerror=null;this.src='https://placehold.co/100x100/0f2e1d/ffffff?text=PGCC'" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" alt="">
         <div><b style="display:block;color:#fff;font-size:14px;">Blessing Osagie</b><span style="color:#9fc0a7;font-size:12.5px;">Web Development Graduate</span></div>
       </div>
     </div>
     <div style="position:relative;z-index:1;">
-      <div class="flex gap-16" data-live-group hidden style="color:#9fc0a7;font-size:12.5px;">
-        <span><i class="bi bi-people"></i> <b data-live="students" style="font-weight:inherit;"></b> enrolled students</span>
-        <span><i class="bi bi-journal-bookmark"></i> <b data-live="courses" style="font-weight:inherit;"></b> courses open</span>
+      <div class="flex gap-16" style="color:#9fc0a7;font-size:12.5px;">
+        <span><i class="bi bi-people"></i> <span data-live="students">—</span> students trained</span>
+        <span><i class="bi bi-star-fill" style="color:var(--amber);"></i> <span data-live="rating" data-after="/5">—</span> rating</span>
       </div>
     </div>
     <svg style="position:absolute;bottom:-60px;right:-60px;opacity:0.5;" width="300" height="300" viewBox="0 0 300 300">
@@ -104,6 +104,16 @@
 <script>
   // preselect role from ?role= query param
   document.addEventListener('DOMContentLoaded', () => {
+    // Once real comments exist, the newest one replaces the sample quote.
+    PGCC_SITE.reviews().then(r => {
+      if (r && !r.any) return;
+      const quote = document.querySelector('#loginQuote'), by = document.querySelector('#loginQuoteBy');
+      const latest = r?.reviews[0];
+      quote.style.display = by.style.display = latest ? '' : 'none';
+      if (!latest) return;
+      quote.textContent = `"${latest.comment.length > 180 ? latest.comment.slice(0, 180).trimEnd() + '…' : latest.comment}"`;
+      by.innerHTML = `${PGCC_SITE.initial(latest.name, 44)}<div><b style="display:block;color:#fff;font-size:14px;">${PGCC_SITE.esc(latest.name)}</b><span style="color:#9fc0a7;font-size:12.5px;">${PGCC_SITE.esc(latest.who)}</span></div>`;
+    });
     const params = new URLSearchParams(window.location.search);
     const role = params.get('role');
     if (role && ['student','instructor','admin'].includes(role)) {

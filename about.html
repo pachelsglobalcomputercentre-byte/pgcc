@@ -114,7 +114,7 @@
   </div>
 </section>
 
-<section class="section section-panel">
+<section class="section section-panel" id="facultySection">
   <div class="container">
     <div class="section-head center reveal">
       <div class="eyebrow" style="justify-content:center;">LEADERSHIP & FACULTY</div>
@@ -159,13 +159,20 @@
 <script src="assets/js/footer.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelector('#aboutFaculty').innerHTML = PGCC_DATA.adminInstructors.map(i => `
-    <div class="feature text-center">
-      <img src="${i.avatar}" onerror="${ONERR}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;margin:0 auto 16px;" alt="${i.name}">
-      <h3 style="font-size:16.5px;">${i.name}</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:8px;">${i.dept} Faculty</p>
-      <span class="pill pill-amber"><i class="bi bi-star-fill"></i> ${i.rating}</span>
-    </div>`).join('');
+  // Once real comments exist the sample faculty leaves; tutors who posted a
+  // comment agreed to be named on the website, so they are shown instead.
+  PGCC_SITE.reviews().then(r => {
+    const people = !r ? [] : r.any
+      ? r.reviews.filter(t => t.role === 'instructor').map(t => ({ name: t.name, sub: t.detail, pic: PGCC_SITE.initial(t.name, 84, 'margin:0 auto 16px;') }))
+      : PGCC_DATA.adminInstructors.map(i => ({ name: i.name, sub: `${i.dept} Faculty`, rating: i.rating, pic: `<img src="${i.avatar}" onerror="${ONERR}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;margin:0 auto 16px;" alt="">` }));
+    document.querySelector('#facultySection').style.display = people.length ? '' : 'none';
+    document.querySelector('#aboutFaculty').innerHTML = people.map(p => `
+      <div class="feature text-center">${p.pic}
+        <h3 style="font-size:16.5px;">${PGCC_SITE.esc(p.name)}</h3>
+        <p class="muted" style="font-size:13px;margin-bottom:8px;">${PGCC_SITE.esc(p.sub)}</p>
+        ${p.rating ? `<span class="pill pill-amber"><i class="bi bi-star-fill"></i> ${p.rating}</span>` : ''}
+      </div>`).join('');
+  });
   PGCC_SITE.gallery().then(photos => {
     document.querySelector('#aboutGallery').innerHTML = photos.slice(0, 8).map(PGCC_SITE.galleryLink).join('');
   });

@@ -49,6 +49,7 @@
       <a href="#certificates" class="side-link" data-section="certificates"><i class="bi bi-patch-check"></i><span>Certificates</span></a>
       <a href="#news" class="side-link" data-section="news"><i class="bi bi-newspaper"></i><span>News</span></a>
       <a href="#gallery" class="side-link" data-section="gallery"><i class="bi bi-images"></i><span>Gallery</span></a>
+      <a href="#reviews-admin" class="side-link" data-section="reviews-admin"><i class="bi bi-star"></i><span>Ratings &amp; Comments</span></a>
       <a href="#subscribers" class="side-link" data-section="subscribers"><i class="bi bi-envelope-heart"></i><span>Subscribers</span></a>
 
       <div class="side-group-label">Communications</div>
@@ -434,6 +435,14 @@
           </form>
         </div>
         <div class="grid grid-3" id="adminGalleryGrid"></div>
+      </section>
+
+      <!-- ============ RATINGS & COMMENTS ============ -->
+      <section class="dash-section" id="reviews-admin">
+        <div class="dash-head"><div><h1>Ratings &amp; Comments</h1><p class="muted">Written by students and tutors in their portals, and shown on the website straight away. Hiding one removes the comment from the website, but a student's stars still count, so the rating stays honest.</p></div></div>
+        <div class="panel"><p style="margin:0 0 14px;"><b>Student rating:</b> <span id="reviewsAverage">—</span></p><div class="table-wrap"><table class="data-table">
+          <thead><tr><th>From</th><th>Rating</th><th>Comment</th><th>Status</th><th></th></tr></thead><tbody id="reviewsBody"></tbody>
+        </table></div></div>
       </section>
 
       <!-- ============ SUBSCRIBERS ============ -->

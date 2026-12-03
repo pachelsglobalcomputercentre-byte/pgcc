@@ -226,6 +226,7 @@ router.delete('/instructors/:id', requireAuth, requireRole('admin'), async (req,
   const convs = await Conversation.find({ instructorId: user._id }).select('_id');
   const removedMessages = (await Message.deleteMany({ conversationId: { $in: convs.map(c => c._id) } })).deletedCount;
   await Conversation.deleteMany({ instructorId: user._id });
+  await require('../models/Review').deleteOne({ userId: user._id });
   await user.deleteOne();
   res.json({ success: true, removedConversations: convs.length, removedMessages });
 });

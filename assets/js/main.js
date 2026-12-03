@@ -81,18 +81,17 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ---------- Testimonial slider ---------- */
   const track = document.querySelector('.testi-track');
   if (track) {
-    const cards = track.children.length;
     let perView = window.innerWidth <= 600 ? 1 : window.innerWidth <= 900 ? 2 : 3;
     let index = 0;
     const move = () => {
       perView = window.innerWidth <= 600 ? 1 : window.innerWidth <= 900 ? 2 : 3;
-      const maxIndex = Math.max(0, cards - perView);
+      const maxIndex = Math.max(0, track.children.length - perView);
       index = Math.min(index, maxIndex);
       const pct = (100 / perView) * index;
       track.style.transform = `translateX(-${pct}%)`;
     };
     document.querySelector('.testi-next')?.addEventListener('click', () => {
-      const maxIndex = Math.max(0, cards - perView);
+      const maxIndex = Math.max(0, track.children.length - perView); // cards arrive later
       index = index >= maxIndex ? 0 : index + 1;
       move();
     });

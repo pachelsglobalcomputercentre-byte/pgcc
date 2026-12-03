@@ -22,6 +22,7 @@ const careersRoutes = require('./routes/careers');
 const instructorRoutes = require('./routes/instructor');
 const messagesRoutes = require('./routes/messages');
 const siteRoutes = require('./routes/site');
+const reviewsRoutes = require('./routes/reviews');
 
 const app = express();
 
@@ -72,6 +73,7 @@ app.use('/api/careers', careersRoutes);
 app.use('/api/instructor', instructorRoutes);
 app.use('/api/messages', messagesRoutes);
 app.use('/api/site', siteRoutes);
+app.use('/api/reviews', reviewsRoutes);
 
 app.use((req, res) => res.status(404).json({ error: 'Not found.' }));
 app.use((err, req, res, next) => {

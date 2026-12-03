@@ -87,17 +87,18 @@
         <a href="admission.html" class="btn btn-primary"><i class="bi bi-rocket-takeoff"></i> Start Your Application</a>
         <button class="btn btn-ghost-light" data-video-open="https://www.youtube.com/embed/3JZ_D3ELwOQ"><i class="bi bi-play-fill"></i> Watch a Class</button>
       </div>
-      <div class="hero-stats" data-live-group hidden>
-        <div class="hero-stat"><b data-live="students"></b><span>Enrolled Students</span></div>
-        <div class="hero-stat"><b data-live="tutors"></b><span>Tutors</span></div>
-        <div class="hero-stat"><b data-live="courses"></b><span>Courses Open</span></div>
+      <div class="hero-stats">
+        <div class="hero-stat"><b data-live="students">—</b><span>Students Trained</span></div>
+        <div class="hero-stat"><b data-live="tutors">—</b><span>Expert Instructors</span></div>
+        <div class="hero-stat"><b data-live="courses">—</b><span>Career Tracks</span></div>
+        <div class="hero-stat"><b data-live="rating" data-after="/5">—</b><span>Student Rating</span></div>
       </div>
     </div>
     <div class="hero-visual">
       <div class="hero-card">
         <img src="https://images.unsplash.com/photo-1571260899304-425eee4c7efc?auto=format&fit=crop&w=700&q=80" onerror="this.onerror=null;this.src='https://placehold.co/700x520/0f2e1d/ffffff?text=PGCC+Institute'" alt="Students learning at PGCC Institute">
         <div class="hero-float-badge b1"><span class="ic"><i class="bi bi-patch-check"></i></span> Certified Curriculum</div>
-        <div class="hero-float-badge b2"><span class="ic"><i class="bi bi-graph-up-arrow"></i></span> Live Progress Tracking</div>
+        <div class="hero-float-badge b2"><span class="ic"><i class="bi bi-graph-up-arrow"></i></span> <span><span data-live="completionRate" data-after="%">—</span> Completion Rate</span></div>
       </div>
     </div>
   </div>
@@ -108,6 +109,7 @@
 <div class="container">
   <div class="strip">
     <span>TRUSTED BY LEARNERS ACROSS EDO STATE</span>
+    <span><i class="bi bi-star-fill" style="color:var(--amber);"></i> <span data-live="rating" data-after="/5">—</span> average rating</span>
     <span><i class="bi bi-patch-check-fill" style="color:var(--green-500);"></i> Industry-aligned curriculum</span>
     <span><i class="bi bi-briefcase-fill" style="color:var(--green-500);"></i> Internship placements</span>
   </div>
@@ -289,10 +291,11 @@
 <!-- ============ STATS BAND ============ -->
 <section class="section-tight">
   <div class="container reveal">
-    <div class="stat-strip" data-live-group hidden>
-      <div class="stat-block"><b data-live="modules"></b><span>Course Modules</span></div>
-      <div class="stat-block"><b data-live="lessons"></b><span>Lessons in the Portal</span></div>
-      <div class="stat-block"><b data-live="positions"></b><span>Open Job / IT Positions</span></div>
+    <div class="stat-strip">
+      <div class="stat-block"><b data-live="students">—</b><span>Students Trained</span></div>
+      <div class="stat-block"><b data-live="completionRate" data-after="%">—</b><span>Course Completion Rate</span></div>
+      <div class="stat-block"><b data-live="graduates">—</b><span>Graduates This Year</span></div>
+      <div class="stat-block"><b data-live="tutors">—</b><span>Expert Instructors</span></div>
     </div>
   </div>
 </section>
@@ -312,10 +315,10 @@
 </section>
 
 <!-- ============ TESTIMONIALS ============ -->
-<section class="section section-panel">
+<section class="section section-panel" id="voicesSection">
   <div class="container">
     <div class="section-head center reveal">
-      <div class="eyebrow" style="justify-content:center;">STUDENT VOICES</div>
+      <div class="eyebrow" style="justify-content:center;">STUDENT &amp; TUTOR VOICES</div>
       <h2>Real growth, in their own words</h2>
     </div>
     <div class="testi-track-wrap reveal">
@@ -395,12 +398,13 @@
       if (courses) grid.innerHTML = courses.slice(0, 4).map(c => PGCC_SITE.courseCard(c)).join('');
     });
 
-    document.querySelector('#testiTrack').innerHTML = PGCC_DATA.testimonials.map(t => `
-      <div class="testi-card">
-        <div class="stars"><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i></div>
-        <p class="quote">"${t.quote}"</p>
-        <div class="testi-person"><img src="${t.avatar}" onerror="${ONERR}" alt=""><div><b>${t.name}</b><span>${t.role}</span></div></div>
-      </div>`).join('');
+    // Real comments from the portals; the samples only until the first one is posted.
+    PGCC_SITE.reviews().then(r => {
+      const people = !r ? [] : r.any ? r.reviews : PGCC_DATA.testimonials.map(t => ({ name: t.name, who: t.role, avatar: t.avatar, rating: 5, comment: t.quote }));
+      document.querySelector('#voicesSection').style.display = people.length ? '' : 'none';
+      document.querySelector('#testiTrack').innerHTML = people.map(PGCC_SITE.reviewCard).join('');
+      window.dispatchEvent(new Event('resize')); // the slider re-counts its cards
+    });
 
     PGCC_SITE.gallery().then(photos => {
       document.querySelector('#homeGallery').innerHTML = photos.slice(0, 6).map(PGCC_SITE.galleryLink).join('');
