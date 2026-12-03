@@ -72,13 +72,11 @@ const PGCC_SITE = (() => {
       </div>`;
   }
 
-  /** Photos the admin uploaded; the stock pictures only until there are some. */
+  /** Photos the admin uploaded, newest first, then the school's built-in photos. */
   async function gallery() {
-    try {
-      const live = await get('/site/gallery');
-      if (live.length) return live.map(p => ({ url: resolveUploadUrl(p.imageUrl), caption: p.caption || '' }));
-    } catch (err) { /* keep the existing pictures */ }
-    return PGCC_DATA.gallery.map(url => ({ url, caption: '' }));
+    let live = [];
+    try { live = await get('/site/gallery'); } catch (err) { /* the built-in photos still show */ }
+    return [...live.map(p => ({ url: resolveUploadUrl(p.imageUrl), caption: p.caption || '' })), ...PGCC_DATA.gallery];
   }
   const galleryLink = p => `<a href="gallery.html"><img src="${esc(p.url)}" onerror="${ONERR}" alt="${esc(p.caption || 'Campus photo')}" loading="lazy"></a>`;
 

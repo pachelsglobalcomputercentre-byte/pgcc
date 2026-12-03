@@ -6,8 +6,10 @@
    Still placeholder content, waiting for the school's own:
      testimonials     — sample people; they leave the site as soon as a
                         student or tutor posts a real comment
-     gallery          — stock photos, replaced automatically as soon
-                        as the admin uploads photos (Admin → Gallery)
+
+   The school's own:
+     gallery          — real photos of the school (assets/img/gallery).
+                        Photos uploaded in Admin → Gallery show before them.
    aiTutorSeed belongs to the AI Tutor, which is not built yet.
    ========================================================= */
 
@@ -25,14 +27,10 @@ const PGCC_DATA = {
   ],
 
   gallery: [
-    "https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=700&q=80",
-    "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=500&q=80",
-    "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=500&q=80",
-    "https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=500&q=80",
-    "https://images.unsplash.com/photo-1571260899304-425eee4c7efc?auto=format&fit=crop&w=500&q=80",
-    "https://images.unsplash.com/photo-1573164713988-8665fc963095?auto=format&fit=crop&w=700&q=80",
-    "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=500&q=80",
-    "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=500&q=80"
+    { url: "assets/img/gallery/laptop-row.jpg", caption: "Laptops set up for practice" },
+    { url: "assets/img/gallery/photocopier-and-desktop.jpg", caption: "Photocopier and desktop computer" },
+    { url: "assets/img/gallery/desktop-and-printer.jpg", caption: "Desktop, laptop and printer" },
+    { url: "assets/img/gallery/laptops-on-desk.jpg", caption: "Laptops on the work desk" }
   ],
 
   faqs: [
