@@ -4,12 +4,11 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   PGCC_UI.init('admin');
-  const D = PGCC_DATA;
 
   document.querySelector('#welcomeName').textContent = PGCC_UI.user.name.split(' ')[0];
 
   /* =========================================================
-     OVERVIEW — real stats, with graceful demo fallback
+     OVERVIEW — real stats (a dash when they can't be loaded)
      ========================================================= */
   let adminStats = null;
   let liveApplications = null;
@@ -22,7 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       adminStats = await PGCC_AUTH.apiFetch('/admin/stats');
     } catch (err) {
-      console.warn('Could not load dashboard stats, using demo data:', err.message);
+      console.warn('Could not load dashboard stats:', err.message);
       adminStats = null;
     }
     renderStatCards();
@@ -33,14 +32,14 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderStatCards() {
     const statCards = document.querySelector('#adminStatCards');
     if (!statCards) return;
-    const totalStudents = adminStats ? adminStats.totalStudents : D.analyticsAdmin.totalStudents;
-    const pending = adminStats ? adminStats.pendingApplications : D.admissions.filter(a => a.status === 'pending').length;
-    const revenue = adminStats ? `₦${adminStats.totalRevenue.toLocaleString()}` : D.analyticsAdmin.revenue;
+    const totalStudents = adminStats ? adminStats.totalStudents : '—';
+    const pending = adminStats ? adminStats.pendingApplications : '—';
+    const revenue = adminStats ? `₦${adminStats.totalRevenue.toLocaleString()}` : '—';
     statCards.innerHTML = `
       <div class="stat-card"><div class="top"><div class="ic g"><i class="bi bi-people"></i></div><span class="trend up"><i class="bi bi-arrow-up-short"></i></span></div><b class="num">${totalStudents.toLocaleString()}</b><span class="label">Total Students</span></div>
       <div class="stat-card"><div class="top"><div class="ic a"><i class="bi bi-person-plus"></i></div></div><b class="num">${pending}</b><span class="label">Pending Admissions</span></div>
       <div class="stat-card"><div class="top"><div class="ic s"><i class="bi bi-cash-stack"></i></div></div><b class="num">${revenue}</b><span class="label">Total Revenue</span></div>
-      <div class="stat-card"><div class="top"><div class="ic c"><i class="bi bi-person-workspace"></i></div></div><b class="num">${adminStats ? adminStats.totalInstructors : D.analyticsAdmin.totalInstructors}</b><span class="label">Instructors</span></div>`;
+      <div class="stat-card"><div class="top"><div class="ic c"><i class="bi bi-person-workspace"></i></div></div><b class="num">${adminStats ? adminStats.totalInstructors : '—'}</b><span class="label">Instructors</span></div>`;
   }
 
   function renderAdmissionsPreview() {
@@ -56,9 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
           : '<p class="muted" style="font-size:13px;">No pending applications.</p>';
       }).catch(() => { host.innerHTML = '<p class="muted" style="font-size:13px;">Could not load.</p>'; });
     } else {
-      host.innerHTML = D.admissions.filter(a => a.status === 'pending').slice(0, 4).map(a => `
-        <div class="list-row"><div class="ic" style="background:var(--green-100);color:var(--green-700);"><i class="bi bi-person-plus"></i></div>
-        <div class="body"><b>${a.name}</b><span>${a.course}</span></div><div class="meta">${a.date}</div></div>`).join('');
+      host.innerHTML = '<p class="muted" style="font-size:13px;">Could not load — please refresh the page.</p>';
     }
   }
 
@@ -71,9 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="body"><b>${p.studentName}</b><span>${p.course || '—'} · ${p.method === 'cash' ? 'Cash' : 'Online'}</span></div><div class="meta">₦${(p.amount || 0).toLocaleString()}</div></div>`).join('')
         : '<p class="muted" style="font-size:13px;">No payments yet.</p>';
     } else {
-      host.innerHTML = D.payments.slice(0, 4).map(p => `
-        <div class="list-row"><div class="ic" style="background:${p.status==='paid'?'var(--green-100)':p.status==='overdue'?'#fceae7':'#fdf1dc'};color:${p.status==='paid'?'var(--green-700)':p.status==='overdue'?'#a3382a':'var(--amber-ink)'};"><i class="bi bi-cash"></i></div>
-        <div class="body"><b>${p.student}</b><span>${p.course}</span></div><div class="meta">${p.amount}</div></div>`).join('');
+      host.innerHTML = '<p class="muted" style="font-size:13px;">Could not load — please refresh the page.</p>';
     }
   }
 
@@ -87,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       liveStudents = await PGCC_AUTH.apiFetch('/admin/students');
     } catch (err) {
-      console.warn('Could not load students, using demo data:', err.message);
+      console.warn('Could not load students:', err.message);
       liveStudents = null;
     }
     renderAdminStudents();
@@ -151,12 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       studentsBody.querySelectorAll('[data-view-student]').forEach(btn => btn.addEventListener('click', () => openStudentDetail(btn.dataset.viewStudent)));
     } else {
-      const rows = D.adminStudents.filter(s => s.name.toLowerCase().includes(search.toLowerCase()));
-      studentsBody.innerHTML = rows.map(s => `
-        <tr><td><div class="td-person"><img src="${s.avatar}" onerror="${ONERR}"><div><b>${s.name}</b><span>${s.id}</span></div></div></td>
-        <td>${s.course}</td><td>—</td><td>${s.joined}</td><td>—</td><td>—</td><td>—</td><td>—</td>
-        <td class="row-actions"><button class="icon-btn"><i class="bi bi-eye"></i></button></td></tr>`).join('') ||
-        `<tr><td colspan="9"><div class="empty-state"><div class="ic"><i class="bi bi-search"></i></div><h4>No students found</h4></div></td></tr>`;
+      studentsBody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Students could not be loaded</h4><p class="muted">Please refresh the page.</p></div></td></tr>`;
     }
   }
 
@@ -242,7 +232,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelector('#addStudentCourseSelect')?.addEventListener('change', (e) => {
     const costInput = document.querySelector('#manualCourseCostInput');
     if (costInput.value) return;
-    const course = (Array.isArray(liveCourses) ? liveCourses : D.courses).find(c => c.title === e.target.value);
+    const course = (liveCourses || []).find(c => c.title === e.target.value);
     if (course?.price) { costInput.value = parseInt(String(course.price).replace(/[^\d]/g, ''), 10) || ''; updateManualBalance(); }
   });
 
@@ -418,7 +408,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       livePayments = await PGCC_AUTH.apiFetch('/payments');
     } catch (err) {
-      console.warn('Could not load payments, using demo data:', err.message);
+      console.warn('Could not load payments:', err.message);
       livePayments = null;
     }
     renderPayments();
@@ -444,13 +434,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="stat-block" style="flex:1;text-align:center;"><b style="color:var(--amber-ink);">₦${cashTotal.toLocaleString()}</b><span>Cash Payments</span></div>`;
       }
     } else {
-      payBody.innerHTML = D.payments.map(p => `
-        <tr><td>${p.student}</td><td>${p.course}</td><td><b>${p.amount}</b></td><td>${payBadge(p.status)}</td><td>${p.date}</td>
-        <td class="row-actions"><button class="icon-btn"><i class="bi bi-receipt"></i></button></td></tr>`).join('');
-      if (payTotals) {
-        const paid = D.payments.filter(p => p.status === 'paid').length;
-        payTotals.innerHTML = `<div class="stat-block" style="flex:1;text-align:center;"><b style="color:var(--green-700);">${paid}</b><span>Fully Paid</span></div>`;
-      }
+      payBody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Payments could not be loaded</h4><p class="muted">Please refresh the page.</p></div></td></tr>`;
+      if (payTotals) payTotals.innerHTML = '';
     }
   }
 
@@ -463,7 +448,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       liveApplications = await PGCC_AUTH.apiFetch('/applications');
     } catch (err) {
-      console.warn('Could not load applications from the server (is it running?), showing demo data instead:', err.message);
+      console.warn('Could not load applications:', err.message);
       liveApplications = null;
     }
     renderAdmissions();
@@ -472,11 +457,16 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAdmissions() {
     if (!admBody) return;
     const usingLive = Array.isArray(liveApplications);
-    const rows = usingLive
-      ? liveApplications.map(a => ({ id: a._id, name: a.fullName, course: a.course, deliveryMode: a.deliveryMode, date: new Date(a.submittedAt).toLocaleDateString(), status: a.status }))
-      : D.admissions.map((a, i) => ({ id: i, name: a.name, course: a.course, deliveryMode: null, date: a.date, status: a.status }));
+    if (!usingLive) {
+      admBody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Applications could not be loaded</h4><p class="muted">Please refresh the page.</p></div></td></tr>`;
+      document.querySelector('#admCount').style.display = 'none';
+      return;
+    }
+    const rows = liveApplications.map(a => ({ id: a._id, name: a.fullName, course: a.course, deliveryMode: a.deliveryMode, date: new Date(a.submittedAt).toLocaleDateString(), status: a.status }));
 
-    document.querySelector('#admCount').textContent = rows.filter(r => r.status === 'pending').length;
+    const pendingCount = rows.filter(r => r.status === 'pending').length;
+    document.querySelector('#admCount').textContent = pendingCount;
+    document.querySelector('#admCount').style.display = pendingCount ? '' : 'none';
 
     admBody.innerHTML = rows.map(r => `
       <tr><td><b>${r.name}</b></td><td>${r.course}</td>
@@ -539,25 +529,6 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelector('#generatePasskeyBtn').addEventListener('click', () => { document.querySelector('#passkeyInput').value = generatePasskeyClientSide(); });
       document.querySelector('#confirmApproveBtn').addEventListener('click', () => approveLive(id));
       document.querySelector('#confirmRejectBtn').addEventListener('click', () => rejectLive(id));
-    } else {
-      const a = D.admissions[id];
-      body.innerHTML = `
-        <div class="grid grid-2" style="gap:14px;margin-bottom:20px;">${detailRow('Full Name', a.name)}${detailRow('Course', a.course)}${detailRow('Applied', a.date)}${detailRow('Status', a.status)}</div>
-        <p class="muted" style="font-size:13px;">Full applicant details will appear here once the backend is running — this entry is demo data.</p>
-        ${credentialFieldsHTML()}`;
-      document.querySelector('#generatePasskeyBtn').addEventListener('click', () => { document.querySelector('#passkeyInput').value = generatePasskeyClientSide(); });
-      document.querySelector('#confirmApproveBtn').addEventListener('click', () => {
-        D.admissions[id].status = 'approved';
-        PGCC_UI.toast(`${D.admissions[id].name} approved (demo mode)`, 'bi-check2-circle');
-        document.querySelector('#reviewApplicationModal').classList.remove('open');
-        renderAdmissions();
-      });
-      document.querySelector('#confirmRejectBtn').addEventListener('click', () => {
-        PGCC_UI.toast(`${D.admissions[id].name}'s application declined`, 'bi-x-circle');
-        D.admissions.splice(id, 1);
-        document.querySelector('#reviewApplicationModal').classList.remove('open');
-        renderAdmissions();
-      });
     }
     document.querySelector('#reviewApplicationModal').classList.add('open');
   }
@@ -565,7 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ---------- Edit applicant details (any status) ---------- */
   function openEditModal(id, usingLive) {
     const body = document.querySelector('#editApplicationBody');
-    const app = usingLive ? liveApplications.find(x => x._id === id) : { fullName: D.admissions[id].name, course: D.admissions[id].course };
+    const app = liveApplications.find(x => x._id === id);
 
     const editField = (label, key, value) => `<div class="form-field"><label>${label}</label><input class="form-control" id="edit_${key}" value="${value || ''}"></div>`;
 
@@ -591,7 +562,6 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="btn btn-primary btn-block" id="saveEditBtn"><i class="bi bi-check2-circle"></i> Save Changes</button>`;
 
     document.querySelector('#saveEditBtn').addEventListener('click', async () => {
-      if (!usingLive) { PGCC_UI.toast('Connect the backend to save real edits', 'bi-exclamation-circle'); return; }
       const fields = ['fullName', 'email', 'phone', 'course', 'deliveryMode', 'gender', 'nationality', 'state', 'lga', 'nin', 'qualification', 'address', 'courseCost', 'currentStage'];
       const payload = {};
       fields.forEach(f => payload[f] = document.querySelector(`#edit_${f}`).value);
@@ -660,7 +630,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       liveCourses = await PGCC_AUTH.apiFetch('/courses/admin/all');
     } catch (err) {
-      console.warn('Could not load courses, using demo data:', err.message);
+      console.warn('Could not load courses:', err.message);
       liveCourses = null;
     }
     renderCoursesGrid();
@@ -671,7 +641,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderCoursesGrid() {
     const grid = document.querySelector('#adminCoursesGrid');
     if (!grid) return;
-    const allCourses = Array.isArray(liveCourses) ? liveCourses : D.courses;
+    if (!Array.isArray(liveCourses)) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Courses could not be loaded</h4><p class="muted">Please refresh the page.</p></div>';
+      return;
+    }
+    const allCourses = liveCourses;
     const isLive = Array.isArray(liveCourses);
     const courses = activeCourseFilter === 'all' ? allCourses : allCourses.filter(c => (c.deliveryMode || 'online') === activeCourseFilter);
     grid.innerHTML = courses.map(c => `
@@ -730,7 +704,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!sel) return;
     const mode = document.querySelector('#addStudentDeliveryModeSelect')?.value || 'online';
     const previous = sel.value;
-    const all = Array.isArray(liveCourses) ? liveCourses : D.courses;
+    const all = liveCourses || [];
     const matching = all.filter(c => (c.deliveryMode || 'online') === mode);
     sel.innerHTML = (matching.length ? matching : all).map(c => `<option>${c.title}</option>`).join('');
     if (matching.some(c => c.title === previous)) sel.value = previous;
@@ -1182,7 +1156,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       liveAnnouncements = await fetch(`${API_BASE_URL}/announcements`).then(r => r.json());
     } catch (err) {
-      console.warn('Could not load announcements, using demo data:', err.message);
+      console.warn('Could not load announcements:', err.message);
       liveAnnouncements = null;
     }
     renderAdminNews();
@@ -1190,8 +1164,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAdminNews() {
     const grid = document.querySelector('#adminNewsGrid');
     if (!grid) return;
-    const items = Array.isArray(liveAnnouncements) ? liveAnnouncements : D.news;
     const isLive = Array.isArray(liveAnnouncements);
+    const items = liveAnnouncements || [];
+    if (!items.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-${isLive ? 'newspaper' : 'wifi-off'}"></i></div><h4>${isLive ? 'No news posted yet' : 'News could not be loaded'}</h4><p class="muted">${isLive ? 'Articles you add appear on the News page and in every student\'s Announcements.' : 'Please refresh the page.'}</p></div>`;
+      return;
+    }
     grid.innerHTML = items.map((n, i) => `
       <div class="card">
         <div class="thumb" style="aspect-ratio:16/10;overflow:hidden;"><img src="${resolveImg(n.image || n.img)}" onerror="${ONERR}" style="width:100%;height:100%;object-fit:cover;" alt=""></div>
@@ -1208,7 +1186,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     grid.querySelectorAll('[data-edit-news]').forEach(btn => btn.addEventListener('click', () => openNewsModal(btn.dataset.editNews)));
     grid.querySelectorAll('[data-del-news]').forEach(btn => btn.addEventListener('click', async () => {
-      if (!isLive) { D.news.splice(parseInt(btn.dataset.delNews), 1); renderAdminNews(); return; }
       if (!confirm('Delete this article?')) return;
       try {
         await PGCC_AUTH.apiFetch(`/announcements/${btn.dataset.delNews}`, { method: 'DELETE' });
@@ -1507,10 +1484,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const [dot, label] = map[status] || ['wait', status];
     return `<span class="status-dot ${dot}"></span>${label}`;
   }
-  function payBadge(status) {
-    const map = { paid: 'pill-green', partial: 'pill-amber', overdue: 'pill-coral' };
-    return `<span class="pill ${map[status]}">${status}</span>`;
-  }
 
   /* =========================================================
      EXAMS (admin) — create/edit via paste-parsing, CSV/text import,
@@ -1584,7 +1557,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#examEditorMsg').style.display = 'none';
 
     const courseSel = document.querySelector('#examCourseSelectInput');
-    courseSel.innerHTML = (Array.isArray(liveCourses) ? liveCourses : D.courses).map(c => `<option>${escHtml(c.title)}</option>`).join('');
+    courseSel.innerHTML = (liveCourses || []).map(c => `<option>${escHtml(c.title)}</option>`).join('');
     let selectedModuleId = '';
 
     if (id) {
@@ -1903,7 +1876,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#assignmentAttachmentInput').value = '';
 
     const courseSel = document.querySelector('#assignmentCourseSelectInput');
-    courseSel.innerHTML = (Array.isArray(liveCourses) ? liveCourses : D.courses).map(c => `<option>${c.title}</option>`).join('');
+    courseSel.innerHTML = (liveCourses || []).map(c => `<option>${c.title}</option>`).join('');
 
     if (!id) {
       document.querySelector('#assignmentTitleInput').value = '';
@@ -2437,7 +2410,74 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('#jobAppViewModal').classList.add('open');
   }
 
+  /* =========================================================
+     GALLERY — photos shown on the public Gallery, Home and About pages
+     ========================================================= */
+  const galleryGrid = document.querySelector('#adminGalleryGrid');
+  async function loadGallery() {
+    if (!galleryGrid) return;
+    try {
+      const photos = await PGCC_AUTH.apiFetch('/site/gallery');
+      galleryGrid.innerHTML = photos.length ? photos.map(p => `
+        <div class="card"><div style="aspect-ratio:4/3;overflow:hidden;"><img src="${escHtml(resolveUploadUrl(p.imageUrl))}" onerror="${ONERR}" style="width:100%;height:100%;object-fit:cover;" loading="lazy" alt=""></div>
+        <div class="flex justify-between items-center" style="padding:10px 14px;gap:8px;"><span class="muted" style="font-size:13px;">${escHtml(p.caption || 'No caption')}</span><button class="icon-btn" data-del-photo="${p._id}" title="Remove photo"><i class="bi bi-trash3"></i></button></div></div>`).join('')
+        : '<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-images"></i></div><h4>No photos yet</h4><p class="muted">Until you upload photos, the website shows stock pictures that are not of your school.</p></div>';
+      galleryGrid.querySelectorAll('[data-del-photo]').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm('Remove this photo from the website?')) return;
+        try { await PGCC_AUTH.apiFetch(`/site/gallery/${b.dataset.delPhoto}`, { method: 'DELETE' }); PGCC_UI.toast('Photo removed', 'bi-trash3'); loadGallery(); }
+        catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+      }));
+    } catch (err) { galleryGrid.innerHTML = `<p class="muted">Could not load photos: ${escHtml(err.message)}</p>`; }
+  }
+  document.querySelector('#galleryForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target, files = [...document.querySelector('#galleryInput').files];
+    const msg = document.querySelector('#galleryMsg');
+    msg.style.display = 'none';
+    if (!files.length) { msg.textContent = 'Choose at least one photo.'; msg.style.display = 'block'; return; }
+    const fd = new FormData();
+    files.forEach(f => fd.append('photos', f));
+    fd.append('caption', document.querySelector('#galleryCaption').value);
+    const btn = form.querySelector('button[type="submit"]'), original = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Uploading…';
+    try {
+      const res = await fetch(`${API_BASE_URL}/site/gallery`, { method: 'POST', headers: { Authorization: `Bearer ${PGCC_AUTH.token()}` }, body: fd });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Upload failed.');
+      form.reset();
+      PGCC_UI.toast(`${json.length} photo${json.length === 1 ? '' : 's'} added to the website`, 'bi-images');
+      loadGallery();
+    } catch (err) { msg.textContent = err.message; msg.style.display = 'block'; }
+    btn.disabled = false; btn.innerHTML = original;
+  });
+
+  /* =========================================================
+     SUBSCRIBERS — emails left on the News page
+     ========================================================= */
+  async function loadSubscribers() {
+    const body = document.querySelector('#subscribersBody');
+    if (!body) return;
+    try {
+      const subs = await PGCC_AUTH.apiFetch('/site/subscribers');
+      body.innerHTML = subs.map(s => `<tr><td>${escHtml(s.email)}</td><td>${new Date(s.createdAt).toLocaleDateString()}</td><td class="row-actions"><button class="icon-btn" data-del-sub="${s._id}" title="Remove"><i class="bi bi-trash3"></i></button></td></tr>`).join('')
+        || '<tr><td colspan="3"><div class="empty-state"><div class="ic"><i class="bi bi-envelope-heart"></i></div><h4>No subscribers yet</h4></div></td></tr>';
+      const copy = document.querySelector('#copySubscribersBtn');
+      copy.style.display = subs.length ? '' : 'none';
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(subs.map(s => s.email).join(', ')); PGCC_UI.toast(`${subs.length} email${subs.length === 1 ? '' : 's'} copied`, 'bi-clipboard-check'); }
+        catch (e) { PGCC_UI.toast('Could not copy — select the emails and copy them by hand', 'bi-exclamation-triangle'); }
+      };
+      body.querySelectorAll('[data-del-sub]').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm('Remove this subscriber?')) return;
+        try { await PGCC_AUTH.apiFetch(`/site/subscribers/${b.dataset.delSub}`, { method: 'DELETE' }); loadSubscribers(); }
+        catch (err) { PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+      }));
+    } catch (err) { body.innerHTML = `<tr><td colspan="3" class="muted">Could not load subscribers: ${escHtml(err.message)}</td></tr>`; }
+  }
+
   /* ---------------- boot ---------------- */
+  loadGallery();
+  loadSubscribers();
   loadOverview();
   loadStudents();
   loadPayments();

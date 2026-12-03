@@ -87,18 +87,17 @@
         <a href="admission.html" class="btn btn-primary"><i class="bi bi-rocket-takeoff"></i> Start Your Application</a>
         <button class="btn btn-ghost-light" data-video-open="https://www.youtube.com/embed/3JZ_D3ELwOQ"><i class="bi bi-play-fill"></i> Watch a Class</button>
       </div>
-      <div class="hero-stats reveal-stagger in">
-        <div class="hero-stat"><b data-count="1284">0</b><span>Students Trained</span></div>
-        <div class="hero-stat"><b data-count="34">0</b><span>Expert Instructors</span></div>
-        <div class="hero-stat"><b data-count="8">0</b><span>Career Tracks</span></div>
-        <div class="hero-stat"><b data-count="4.8" data-suffix="/5">0</b><span>Student Rating</span></div>
+      <div class="hero-stats" data-live-group hidden>
+        <div class="hero-stat"><b data-live="students"></b><span>Enrolled Students</span></div>
+        <div class="hero-stat"><b data-live="tutors"></b><span>Tutors</span></div>
+        <div class="hero-stat"><b data-live="courses"></b><span>Courses Open</span></div>
       </div>
     </div>
     <div class="hero-visual">
       <div class="hero-card">
         <img src="https://images.unsplash.com/photo-1571260899304-425eee4c7efc?auto=format&fit=crop&w=700&q=80" onerror="this.onerror=null;this.src='https://placehold.co/700x520/0f2e1d/ffffff?text=PGCC+Institute'" alt="Students learning at PGCC Institute">
         <div class="hero-float-badge b1"><span class="ic"><i class="bi bi-patch-check"></i></span> Certified Curriculum</div>
-        <div class="hero-float-badge b2"><span class="ic"><i class="bi bi-graph-up-arrow"></i></span> 94% Completion Rate</div>
+        <div class="hero-float-badge b2"><span class="ic"><i class="bi bi-graph-up-arrow"></i></span> Live Progress Tracking</div>
       </div>
     </div>
   </div>
@@ -109,7 +108,6 @@
 <div class="container">
   <div class="strip">
     <span>TRUSTED BY LEARNERS ACROSS EDO STATE</span>
-    <span><i class="bi bi-star-fill" style="color:var(--amber);"></i> 4.8/5 average rating</span>
     <span><i class="bi bi-patch-check-fill" style="color:var(--green-500);"></i> Industry-aligned curriculum</span>
     <span><i class="bi bi-briefcase-fill" style="color:var(--green-500);"></i> Internship placements</span>
   </div>
@@ -138,7 +136,7 @@
           </div>
           <div class="flex gap-12" style="align-items:flex-start;">
             <div class="feature-ic" style="margin-bottom:0;flex-shrink:0;"><i class="bi bi-patch-check"></i></div>
-            <div><b style="display:block;margin-bottom:4px;">Verified Certificates</b><span class="muted" style="font-size:13.5px;">Show employers proof of skill.</span></div>
+            <div><b style="display:block;margin-bottom:4px;">Printable Results</b><span class="muted" style="font-size:13.5px;">See and print how every exam adds up.</span></div>
           </div>
         </div>
         <a href="about.html" class="btn btn-outline" style="margin-top:30px;">More About Our School <i class="bi bi-arrow-right"></i></a>
@@ -156,7 +154,7 @@
     <div class="section-head center reveal">
       <div class="eyebrow" style="justify-content:center;">OUR COURSES</div>
       <h2>Career tracks built for the real world</h2>
-      <p>Every course pairs recorded lessons with live practice, graded assignments, and a CBT exam at the end.</p>
+      <p>Every course is taught module by module, with a CBT exam for each module and a final exam at the end.</p>
     </div>
     <div class="grid grid-4 reveal-stagger" id="homeCoursesGrid"></div>
     <div class="text-center" style="margin-top:40px;">
@@ -291,11 +289,10 @@
 <!-- ============ STATS BAND ============ -->
 <section class="section-tight">
   <div class="container reveal">
-    <div class="stat-strip">
-      <div class="stat-block"><b data-count="1284">0</b><span>Students Trained</span></div>
-      <div class="stat-block"><b data-count="94" data-suffix="%">0</b><span>Course Completion Rate</span></div>
-      <div class="stat-block"><b data-count="240">0</b><span>Graduates This Year</span></div>
-      <div class="stat-block"><b data-count="34">0</b><span>Expert Instructors</span></div>
+    <div class="stat-strip" data-live-group hidden>
+      <div class="stat-block"><b data-live="modules"></b><span>Course Modules</span></div>
+      <div class="stat-block"><b data-live="lessons"></b><span>Lessons in the Portal</span></div>
+      <div class="stat-block"><b data-live="positions"></b><span>Open Job / IT Positions</span></div>
     </div>
   </div>
 </section>
@@ -385,40 +382,18 @@
 
 <script src="assets/js/site-config.js"></script>
 <script src="assets/js/data.js"></script>
+<script src="assets/js/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>
 <script src="assets/js/careers.js"></script>
 <script>
   // Home page dynamic sections
   document.addEventListener('DOMContentLoaded', async () => {
-    let courses = PGCC_DATA.courses;
-    try {
-      const res = await fetch(`${API_BASE_URL}/courses`);
-      const live = await res.json();
-      if (Array.isArray(live) && live.length) {
-        courses = live.map(c => ({
-          title: c.title, cat: c.category || 'General', level: c.level || 'Beginner',
-          price: c.price || '—', duration: c.duration || '—', rating: c.rating || 5,
-          desc: c.description || '', img: resolveUploadUrl(c.image)
-        }));
-      }
-    } catch (err) {
-      console.warn('Could not load live courses, showing demo catalog instead:', err.message);
-    }
-
-    document.querySelector('#homeCoursesGrid').innerHTML = courses.slice(0, 4).map(c => `
-      <div class="card course-card">
-        <div class="thumb"><img src="${c.img}" onerror="${ONERR}" alt="${c.title}"><span class="course-level">${c.level}</span><span class="course-price">${c.price}</span></div>
-        <div class="course-body">
-          <span class="course-cat">${c.cat}</span>
-          <h3>${c.title}</h3>
-          <p>${c.desc}</p>
-          <div class="course-meta">
-            <span><i class="bi bi-clock"></i> ${c.duration}</span>
-            <span><i class="bi bi-star-fill" style="color:var(--amber);"></i> ${c.rating}</span>
-          </div>
-        </div>
-      </div>`).join('');
+    // Only the school's real published courses — never a sample catalogue.
+    const grid = document.querySelector('#homeCoursesGrid');
+    PGCC_SITE.courses(grid).then(courses => {
+      if (courses) grid.innerHTML = courses.slice(0, 4).map(c => PGCC_SITE.courseCard(c)).join('');
+    });
 
     document.querySelector('#testiTrack').innerHTML = PGCC_DATA.testimonials.map(t => `
       <div class="testi-card">
@@ -427,7 +402,9 @@
         <div class="testi-person"><img src="${t.avatar}" onerror="${ONERR}" alt=""><div><b>${t.name}</b><span>${t.role}</span></div></div>
       </div>`).join('');
 
-    document.querySelector('#homeGallery').innerHTML = PGCC_DATA.gallery.slice(0, 6).map(src => `<a href="gallery.html"><img src="${src}" onerror="${ONERR}" alt="Campus photo" loading="lazy"></a>`).join('');
+    PGCC_SITE.gallery().then(photos => {
+      document.querySelector('#homeGallery').innerHTML = photos.slice(0, 6).map(PGCC_SITE.galleryLink).join('');
+    });
 
     document.querySelector('#homeFaq').innerHTML = PGCC_DATA.faqs.map((f, i) => `
       <div class="faq-item ${i===0?'open':''}">

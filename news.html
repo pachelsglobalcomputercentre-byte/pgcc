@@ -62,7 +62,7 @@
   <div class="container">
     <div class="breadcrumb"><a href="index.html" style="color:#9fc0a7;">Home</a> <i class="bi bi-chevron-right" style="font-size:10px;"></i> <span>News</span></div>
     <h1>News & Announcements</h1>
-    <p>Graduations, partnerships, platform updates, and everything happening around PGCC Institute.</p>
+    <p>News and announcements from PGCC Institute.</p>
   </div>
 </section>
 
@@ -79,11 +79,13 @@
       <div>
         <div class="eyebrow" style="color:#a3e6bc;">STAY IN THE LOOP</div>
         <h2>Get announcements in your inbox</h2>
-        <p>One short email a month — new courses, events, and cohort dates. No spam.</p>
+        <p>Leave your email and the school can send you news about courses and events.</p>
       </div>
-      <form class="demo-form flex gap-8" style="flex-wrap:wrap;">
-        <input type="email" class="form-control" placeholder="you@example.com" required style="min-width:220px;">
+      <form id="subscribeForm" class="flex gap-8" style="flex-wrap:wrap;" novalidate>
+        <input type="email" name="email" class="form-control" placeholder="Your email address" aria-label="Your email address" required maxlength="200" style="min-width:220px;">
+        <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;">
         <button type="submit" class="btn btn-ghost-light">Subscribe</button>
+        <p id="subscribeStatus" role="status" style="display:none;width:100%;margin:6px 0 0;font-size:13.5px;color:#fff;"></p>
       </form>
     </div>
   </div>
@@ -95,23 +97,29 @@
 
 <script src="assets/js/site-config.js"></script>
 <script src="assets/js/data.js"></script>
+<script src="assets/js/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
-  let news = PGCC_DATA.news.map((n, i) => ({ ...n, id: i }));
+  const esc = PGCC_SITE.esc;
+  const featured = document.querySelector('#featuredNews');
+  featured.innerHTML = PGCC_SITE.note('bi-arrow-repeat', 'Loading news…');
+  let news;
   try {
-    const res = await fetch(`${API_BASE_URL}/announcements`);
-    const live = await res.json();
-    if (Array.isArray(live) && live.length) {
-      news = live.map(a => ({
-        id: a._id, title: a.title, excerpt: a.excerpt || '', cat: a.category || 'Notice',
-        date: new Date(a.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
-        img: resolveUploadUrl(a.image)
-      }));
-    }
+    const live = await PGCC_SITE.get('/announcements');
+    news = live.map(a => ({
+      id: a._id, title: esc(a.title), excerpt: esc(a.excerpt || ''), cat: esc(a.category || 'Notice'),
+      date: new Date(a.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+      img: a.image ? esc(resolveUploadUrl(a.image)) : FALLBACK_IMG
+    }));
   } catch (err) {
-    console.warn('Could not load live announcements, showing demo news instead:', err.message);
+    featured.innerHTML = PGCC_SITE.note('bi-wifi-off', 'News could not be loaded', 'Please refresh the page in a moment.');
+    return;
+  }
+  if (!news.length) {
+    featured.innerHTML = PGCC_SITE.note('bi-newspaper', 'No news yet', 'Announcements from the school will appear here.');
+    return;
   }
 
   const [first, ...rest] = news;

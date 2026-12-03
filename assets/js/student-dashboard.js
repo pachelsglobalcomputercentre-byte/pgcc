@@ -3,15 +3,15 @@
    Real data where it exists (profile, progress, enrolled course,
    attendance, streak); honest zero/empty states where a backing
    system doesn't exist yet (assignments, certificates) rather
-   than fabricated numbers. Falls back to demo data only if the
-   backend is unreachable, so the page never breaks.
+   than fabricated numbers. If the backend cannot be reached,
+   the page says so; it never shows made-up data.
    ========================================================= */
 
 document.addEventListener('DOMContentLoaded', async () => {
   PGCC_UI.init('student');
   const D = PGCC_DATA;
 
-  /* ---------- Load real data (graceful fallback to demo) ---------- */
+  /* ---------- Load the student's data (nothing is ever made up if it fails) ---------- */
   let me = null;
   let realCourse = null;
   let attendance = null;
@@ -20,7 +20,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   try {
     me = await PGCC_AUTH.apiFetch('/student/me');
   } catch (err) {
-    console.warn('Could not load real profile, showing demo data instead:', err.message);
+    console.warn('Could not load profile:', err.message);
+    PGCC_UI.toast('Your details could not be loaded — please refresh the page', 'bi-wifi-off');
   }
   if (me) {
     try { realCourse = await PGCC_AUTH.apiFetch('/student/course'); } catch (err) { console.warn('Could not load course:', err.message); }
@@ -32,11 +33,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     PGCC_UI.user.dept = me.course || 'No course enrolled';
     PGCC_UI.fillUser();
   }
-  const mockU = D.currentUser.student; // fallback identity only
 
   /* ---------- Welcome banner ---------- */
-  const displayName = me ? me.name : mockU.name;
-  const progress = me ? me.progress : mockU.progress;
+  const displayName = me ? me.name : (PGCC_UI.user.name || 'Student');
+  const progress = me ? me.progress : 0;
   document.querySelector('#welcomeName').textContent = displayName.split(' ')[0];
   document.querySelector('#welcomeProgress').style.width = progress + '%';
   document.querySelector('#welcomeProgressLabel').textContent = progress + '% complete';
@@ -45,14 +45,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const statCards = document.querySelector('#studentStatCards');
   function renderStatCards() {
     if (!statCards) return;
-    const enrolledCount = me ? me.enrolledCoursesCount : D.myCourses.length;
-    const overallPerf = me ? me.overallGrade : D.analyticsStudent.overall;
-    const streak = me ? me.streakCount : mockU.streak;
+    const enrolledCount = me ? me.enrolledCoursesCount : '—';
+    const overallPerf = me ? me.overallGrade + '%' : '—';
+    const streak = me ? me.streakCount : '—';
     const pendingAssignments = me ? (realAssignments || []).filter(a => !a.submitted).length : 0;
     statCards.innerHTML = `
       <div class="stat-card"><div class="top"><div class="ic g"><i class="bi bi-journal-bookmark"></i></div></div><b class="num">${enrolledCount}</b><span class="label">Enrolled Courses</span></div>
       <div class="stat-card"><div class="top"><div class="ic a"><i class="bi bi-list-check"></i></div></div><b class="num">${pendingAssignments}</b><span class="label">Pending Assignments</span></div>
-      <div class="stat-card"><div class="top"><div class="ic s"><i class="bi bi-mortarboard"></i></div></div><b class="num">${overallPerf}%</b><span class="label">Overall Performance</span></div>
+      <div class="stat-card"><div class="top"><div class="ic s"><i class="bi bi-mortarboard"></i></div></div><b class="num">${overallPerf}</b><span class="label">Overall Performance</span></div>
       <div class="stat-card"><div class="top"><div class="ic c"><i class="bi bi-fire"></i></div></div><b class="num">${streak}</b><span class="label">Day Learning Streak</span></div>`;
   }
   renderStatCards();
@@ -118,38 +118,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="body"><b>${upExam.title}</b><span>${upExam.course} · ${upExam.questionCount} questions</span></div>
         <div class="meta">${upExam.durationMinutes} min</div></div>` : emptyRow('No exams available right now');
     } else {
-      const upExam = D.exams.find(e => e.status === 'upcoming');
-      upcomingExamHost.innerHTML = upExam ? `
-        <div class="list-row"><div class="ic" style="background:#e4f2fb;color:#1f5f85;"><i class="bi bi-pencil-square"></i></div>
-        <div class="body"><b>${upExam.title}</b><span>${upExam.course} · ${upExam.questions} questions</span></div>
-        <div class="meta">${upExam.date}</div></div>` : emptyRow('No exams scheduled');
+      upcomingExamHost.innerHTML = emptyRow('Could not load your exams');
     }
   }
 
   /* ---------- Announcements ---------- */
   const annList = document.querySelector('#overviewAnnouncements');
-  if (annList) annList.innerHTML = D.announcements.slice(0, 3).map(a => `
-    <div class="list-row"><div class="ic" style="background:var(--green-100);color:var(--green-700);"><i class="bi bi-megaphone"></i></div>
-    <div class="body"><b>${a.title}</b><span>${a.body}</span></div><div class="meta">${a.date}</div></div>`).join('');
-
   const annFull = document.querySelector('#announcementsFull');
-  if (annFull) annFull.innerHTML = D.announcements.map(a => `
-    <div class="panel">
-      <div class="flex items-center justify-between" style="margin-bottom:10px;"><span class="pill pill-green">${a.tag}</span><span class="muted" style="font-size:12px;">${a.date}</span></div>
-      <h3 style="font-size:16.5px;margin-bottom:6px;">${a.title}</h3>
-      <p class="muted" style="margin:0;font-size:14px;">${a.body}</p>
-    </div>`).join('');
+  const annMsg = t => { if (annList) annList.innerHTML = emptyRow(t); if (annFull) annFull.innerHTML = `<div class="empty-state"><div class="ic"><i class="bi bi-megaphone"></i></div><h4>${t}</h4></div>`; };
+  annMsg('Loading announcements…');
 
   (async function loadRealAnnouncements() {
     try {
       const res = await fetch(`${API_BASE_URL}/announcements`);
       const live = await res.json();
-      if (!Array.isArray(live) || !live.length) return;
+      if (!res.ok || !Array.isArray(live)) throw new Error('Unexpected answer');
+      if (!live.length) return annMsg('No announcements yet');
+      const escA = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      const plain = html => new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
       const normalized = live.map(a => ({
-        title: a.title,
-        body: a.bodyHtml ? a.bodyHtml.replace(/<[^>]+>/g, ' ').trim().slice(0, 220) : (a.excerpt || ''),
+        title: escA(a.title),
+        body: escA(a.bodyHtml ? plain(a.bodyHtml).slice(0, 220) : (a.excerpt || '')),
         date: new Date(a.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
-        tag: a.category || 'Notice'
+        tag: escA(a.category || 'Notice')
       }));
       if (annList) annList.innerHTML = normalized.slice(0, 3).map(a => `
         <div class="list-row"><div class="ic" style="background:var(--green-100);color:var(--green-700);"><i class="bi bi-megaphone"></i></div>
@@ -161,7 +152,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           <p class="muted" style="margin:0;font-size:14px;">${a.body}</p>
         </div>`).join('');
     } catch (err) {
-      console.warn('Could not load live announcements, showing demo data instead:', err.message);
+      console.warn('Could not load announcements:', err.message);
+      annMsg('Announcements could not be loaded');
     }
   })();
 
@@ -184,17 +176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (me) {
       coursesGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-journal-x"></i></div><h4>No course enrolled yet</h4><p class="muted">Once your application is approved, your course will appear here.</p></div>`;
     } else {
-      coursesGrid.innerHTML = D.myCourses.map(c => `
-        <div class="card course-card">
-          <div class="thumb"><img src="${c.img}" onerror="${ONERR}" alt=""><span class="course-level" style="left:auto;right:12px;background:var(--green-700);">${c.progress}% done</span></div>
-          <div class="course-body">
-            <span class="course-cat">${c.instructor}</span>
-            <h3>${c.title}</h3>
-            <p class="muted">Next: ${c.next}</p>
-            <div class="vine-bar" style="margin-bottom:14px;"><div class="vine-bar-fill" data-target="${c.progress}"></div></div>
-            <button class="btn btn-outline btn-block btn-sm" data-goto-section="my-lessons">Resume Course</button>
-          </div>
-        </div>`).join('');
+      coursesGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Your course could not be loaded</h4><p class="muted">Please refresh the page.</p></div>`;
     }
     PGCC_UI.animateVinesOnLoad();
   }
@@ -708,14 +690,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function loadExams() {
     if (!examList) return;
     if (!me) {
-      examList.innerHTML = D.exams.map(e => `
-        <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;">
-          <div class="flex items-center gap-16">
-            <div class="ic" style="width:48px;height:48px;border-radius:13px;background:${e.status==='upcoming'?'var(--green-100)':'#e4f2fb'};color:${e.status==='upcoming'?'var(--green-700)':'#1f5f85'};display:grid;place-items:center;font-size:20px;"><i class="bi bi-pencil-square"></i></div>
-            <div><b style="display:block;">${e.title}</b><span class="muted" style="font-size:13px;">${e.course} · ${e.duration} · ${e.questions} questions</span></div>
-          </div>
-          <div class="flex items-center gap-12">${e.status === 'upcoming' ? `<span class="pill pill-sky"><i class="bi bi-calendar-event"></i> ${e.date}</span>` : `<span class="pill pill-green">Score: ${e.score}%</span>`}</div>
-        </div>`).join('');
+      examList.innerHTML = `<div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Your exams could not be loaded</h4><p class="muted">Please refresh the page.</p></div>`;
       return;
     }
     try {
@@ -952,16 +927,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (me) {
       resultsBody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-bar-chart"></i></div><h4>No results yet</h4><p class="muted">Once you're enrolled and start completing modules, your results appear here.</p></div></td></tr>`;
     } else {
-      resultsBody.innerHTML = D.results.map(r => `
-        <tr><td><b>${r.course}</b></td><td><span class="pill pill-outline">${r.type}</span></td><td>${r.score}/100</td><td><span class="pill pill-green">${r.grade}</span></td><td>${r.date}</td></tr>`).join('');
+      resultsBody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="ic"><i class="bi bi-wifi-off"></i></div><h4>Your results could not be loaded</h4><p class="muted">Please refresh the page.</p></div></td></tr>`;
     }
   }
   const ringHost = document.querySelector('#resultsRing');
-  if (ringHost) { ringHost.innerHTML = PGCC_UI.ring(me ? me.overallGrade : D.analyticsStudent.overall, 170, 14); PGCC_UI.animateRings(ringHost); }
+  if (ringHost) { ringHost.innerHTML = PGCC_UI.ring(me ? me.overallGrade : 0, 170, 14); PGCC_UI.animateRings(ringHost); }
 
   /* ---------- Certificates (honest empty — no issuance system yet) ---------- */
   const certGrid = document.querySelector('#certificatesGrid');
-  if (certGrid) certGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-patch-check"></i></div><h4>No certificates yet</h4><p class="muted">Certificates are issued once a course is fully completed — this section will update automatically.</p></div>`;
+  if (certGrid) certGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="ic"><i class="bi bi-patch-check"></i></div><h4>No certificates yet</h4><p class="muted">Finish your modules and exams, then print your result from the Results page. Ask the school office about your certificate.</p></div>`;
 
   /* ---------- Attendance (real; 0%/empty until an instructor marks it) ---------- */
   const attRing = document.querySelector('#attendanceRing');
@@ -992,11 +966,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const profileHost = document.querySelector('#profileContent');
   function renderProfile() {
     if (!profileHost) return;
-    const name = me ? me.name : mockU.name;
-    const email = me ? me.email : 'john.okafor@example.com';
+    const name = me ? me.name : displayName;
+    const email = me ? me.email : (PGCC_AUTH.session()?.email || '—');
     const avatar = (me && me.profileImage) ? resolveUploadUrl(me.profileImage) : (PGCC_UI.user.avatar || FALLBACK_IMG);
     const joinDateLabel = me?.joinDate ? new Date(me.joinDate).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
-    const courseTitle = realCourse ? realCourse.title : (me ? 'No course enrolled' : mockU.dept);
+    const courseTitle = realCourse ? realCourse.title : (me ? 'No course enrolled' : '—');
 
     profileHost.innerHTML = `
       <div class="profile-head">

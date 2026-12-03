@@ -61,8 +61,8 @@
 <section class="page-hero">
   <div class="container">
     <div class="breadcrumb"><a href="index.html" style="color:#9fc0a7;">Home</a> <i class="bi bi-chevron-right" style="font-size:10px;"></i> <span>Courses</span></div>
-    <h1>Eight tracks. One clear path to real skill.</h1>
-    <p>Every course includes recorded lessons, graded assignments, a CBT final exam, and a certificate — all tracked live in your Student Portal.</p>
+    <h1>One clear path to real skill.</h1>
+    <p>Every course is split into modules with lessons, CBT exams and a final exam — all tracked live in your Student Portal.</p>
   </div>
 </section>
 
@@ -87,11 +87,11 @@
       </div>
       <div class="reveal">
         <div class="timeline">
-          <div class="tl-step" data-n="1"><h4>Watch & Read</h4><p>Video lessons and downloadable PDFs, uploaded by your instructor as the course progresses.</p></div>
+          <div class="tl-step" data-n="1"><h4>Watch & Read</h4><p>Lessons open one module at a time in your Student Portal, ready to read or watch.</p></div>
           <div class="tl-step" data-n="2"><h4>Practice</h4><p>Hands-on assignments — submit your work directly from the Student Portal.</p></div>
-          <div class="tl-step" data-n="3"><h4>Get Graded</h4><p>Instructors review and score your work, with feedback you can act on.</p></div>
-          <div class="tl-step" data-n="4"><h4>Sit the CBT Exam</h4><p>A timed computer-based test covering the full course.</p></div>
-          <div class="tl-step" data-n="5"><h4>Earn Your Certificate</h4><p>Automatically issued once you pass — ready to download or print.</p></div>
+          <div class="tl-step" data-n="3"><h4>Get Graded</h4><p>Tutors review and score your assignments, with feedback you can act on.</p></div>
+          <div class="tl-step" data-n="4"><h4>Sit the CBT Exams</h4><p>A timed test for each module, then a final exam once every module is finished.</p></div>
+          <div class="tl-step" data-n="5"><h4>Get Your Result</h4><p>View and print your statement of result from the portal. Ask the school office about your certificate.</p></div>
         </div>
       </div>
     </div>
@@ -117,48 +117,21 @@
 
 <script src="assets/js/site-config.js"></script>
 <script src="assets/js/data.js"></script>
+<script src="assets/js/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
-  let courses = PGCC_DATA.courses;
-  try {
-    const res = await fetch(`${API_BASE_URL}/courses`);
-    const live = await res.json();
-    if (Array.isArray(live) && live.length) {
-      // normalize real API fields to match the mock shape the rest of this page expects
-      courses = live.map(c => ({
-        id: c._id, title: c.title, cat: c.category || 'General', level: c.level || 'Beginner',
-        price: c.price || '—', duration: c.duration || '—', students: c.students || 0,
-        rating: c.rating || 5, desc: c.description || '', mode: c.deliveryMode === 'physical' ? 'physical' : 'online',
-        img: c.image ? (c.image.startsWith('/uploads/') ? API_BASE_URL.replace('/api', '') + c.image : c.image) : ''
-      }));
-    }
-  } catch (err) {
-    console.warn('Could not load live courses, showing demo catalog instead:', err.message);
-  }
+  // Only the school's real published courses — never a sample catalogue.
+  const grid = document.querySelector('#allCoursesGrid');
+  const courses = await PGCC_SITE.courses(grid);
+  if (!courses) return; // the grid already says why (none yet / server unreachable)
+  const esc = PGCC_SITE.esc;
 
   const cats = ['all', ...new Set(courses.map(c => c.cat))];
-  document.querySelector('#courseFilters').innerHTML = cats.map((cat, i) => `<button class="chip ${i===0?'active':''}" data-filter="${cat}">${cat === 'all' ? 'All Courses' : cat}</button>`).join('');
+  document.querySelector('#courseFilters').innerHTML = cats.map((cat, i) => `<button class="chip ${i===0?'active':''}" data-filter="${esc(cat)}">${cat === 'all' ? 'All Courses' : esc(cat)}</button>`).join('');
 
-  document.querySelector('#allCoursesGrid').innerHTML = courses.map(c => `
-    <div class="card course-card" data-category="${c.cat}" data-mode="${c.mode || 'online'}">
-      <div class="thumb"><img src="${c.img}" onerror="${ONERR}" alt="${c.title}"><span class="course-level">${c.level}</span><span class="course-price">${c.price}</span></div>
-      <div class="course-body">
-        <div class="flex items-center justify-between" style="gap:8px;">
-          <span class="course-cat">${c.cat}</span>
-          <span class="pill ${c.mode === 'physical' ? 'pill-amber' : 'pill-green'}" style="font-size:11px;"><i class="bi bi-${c.mode === 'physical' ? 'building' : 'laptop'}"></i> ${c.mode === 'physical' ? 'Physical' : 'Online'}</span>
-        </div>
-        <h3>${c.title}</h3>
-        <p>${c.desc}</p>
-        <div class="course-meta">
-          <span><i class="bi bi-clock"></i> ${c.duration}</span>
-          <span><i class="bi bi-people"></i> ${c.students}</span>
-          <span><i class="bi bi-star-fill" style="color:var(--amber);"></i> ${c.rating}</span>
-        </div>
-        <a href="admission.html?course=${encodeURIComponent(c.title)}" class="btn btn-outline btn-sm btn-block" style="margin-top:16px;">Apply for this Course</a>
-      </div>
-    </div>`).join('');
+  grid.innerHTML = courses.map(c => PGCC_SITE.courseCard(c, { apply: true })).join('');
 
   // re-wire chip filters for freshly injected markup — category and training
   // mode filters combine (a card only shows when it matches BOTH active filters)

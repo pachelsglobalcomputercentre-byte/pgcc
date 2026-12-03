@@ -39,7 +39,7 @@
       <div class="side-group-label">People</div>
       <a href="#manage-students" class="side-link" data-section="manage-students"><i class="bi bi-people"></i><span>Manage Students</span></a>
       <a href="#manage-instructors" class="side-link" data-section="manage-instructors"><i class="bi bi-person-workspace"></i><span>Manage Tutors</span></a>
-      <a href="#approve-admissions" class="side-link" data-section="approve-admissions"><i class="bi bi-person-check"></i><span>Approve Admissions</span><span class="count" id="admCount">3</span></a>
+      <a href="#approve-admissions" class="side-link" data-section="approve-admissions"><i class="bi bi-person-check"></i><span>Approve Admissions</span><span class="count" id="admCount" style="display:none;"></span></a>
       <a href="#careers-admin" class="side-link" data-section="careers-admin"><i class="bi bi-briefcase"></i><span>Careers &amp; IT</span><span class="count" id="careersCount" style="display:none;"></span></a>
 
       <div class="side-group-label">Academics</div>
@@ -48,6 +48,8 @@
       <a href="#manage-assignments" class="side-link" data-section="manage-assignments"><i class="bi bi-list-check"></i><span>Assignments</span></a>
       <a href="#certificates" class="side-link" data-section="certificates"><i class="bi bi-patch-check"></i><span>Certificates</span></a>
       <a href="#news" class="side-link" data-section="news"><i class="bi bi-newspaper"></i><span>News</span></a>
+      <a href="#gallery" class="side-link" data-section="gallery"><i class="bi bi-images"></i><span>Gallery</span></a>
+      <a href="#subscribers" class="side-link" data-section="subscribers"><i class="bi bi-envelope-heart"></i><span>Subscribers</span></a>
 
       <div class="side-group-label">Communications</div>
       <a href="#broadcast" class="side-link" data-section="broadcast"><i class="bi bi-megaphone"></i><span>Broadcast Hub</span></a>
@@ -358,6 +360,7 @@
               <div class="form-field"><label>School Name</label><input class="form-control" id="setSchoolName"></div>
               <div class="form-field"><label>Short Name</label><input class="form-control" id="setShortName"></div>
             </div>
+            <p class="hint" style="margin-bottom:14px;">The address, phone and email you save here appear on the website (footer, Contact page and map). Leave one blank to keep the current text. Separate two phone numbers with a comma.</p>
             <div class="form-field"><label>Address</label><input class="form-control" id="setAddress"></div>
             <div class="form-row">
               <div class="form-field"><label>Phone</label><input class="form-control" id="setPhone"></div>
@@ -369,7 +372,7 @@
               <div class="flex items-center gap-16"><img id="setLogoPreview" src="../assets/img/logo.png" style="width:60px;height:60px;object-fit:contain;background:var(--paper-2);border-radius:12px;padding:8px;" onerror="this.onerror=null;this.src='https://placehold.co/80x80/0f2e1d/34c66f?text=PGCC'"><button type="button" class="btn btn-outline btn-sm" id="setLogoBtn">Upload New Logo</button><input type="file" id="setLogoInput" accept="image/*" hidden></div>
             </div>
             <div class="form-field"><label>Primary Color</label><input type="color" id="setPrimaryColor" value="#17a34a" style="width:60px;height:40px;border:1px solid var(--line);border-radius:8px;"></div>
-            <p class="hint">Logo and color are saved for reference now; applying them site-wide everywhere is a follow-up step.</p>
+            <p class="hint">Logo and color are saved for reference only; they do not change the website yet.</p>
           </div>
           <div class="panel settings-pane" id="paneNotify" style="display:none;">
             <div class="setting-row"><div><b>Email Notifications</b><span>Send email for new admissions, payments, and messages.</span></div><label class="switch"><input type="checkbox" id="setEmailNotif"><span class="slider-toggle"></span></label></div>
@@ -415,6 +418,33 @@
           <button class="btn btn-primary btn-sm" id="newArticleBtn"><i class="bi bi-newspaper"></i> New Article</button>
         </div>
         <div class="grid grid-3" id="adminNewsGrid"></div>
+      </section>
+
+      <!-- ============ GALLERY ============ -->
+      <section class="dash-section" id="gallery">
+        <div class="dash-head"><div><h1>Gallery</h1><p class="muted">Photos here appear on the website's Gallery, Home and About pages.</p></div></div>
+        <div class="panel">
+          <form id="galleryForm">
+            <div class="form-row">
+              <div class="form-field"><label>Photos * <span class="muted" style="font-weight:400;">(JPG, PNG or WebP, up to 20 at once, max 8MB each)</span></label><input type="file" class="form-control" id="galleryInput" accept="image/jpeg,image/png,image/webp" multiple></div>
+              <div class="form-field"><label>Caption <span class="muted" style="font-weight:400;">(optional, used for all of them)</span></label><input class="form-control" id="galleryCaption" maxlength="140" placeholder="e.g. Practical class"></div>
+            </div>
+            <div id="galleryMsg" class="pill pill-coral" style="display:none;width:100%;box-sizing:border-box;padding:12px 16px;margin-bottom:16px;"></div>
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload"></i> Upload Photos</button>
+          </form>
+        </div>
+        <div class="grid grid-3" id="adminGalleryGrid"></div>
+      </section>
+
+      <!-- ============ SUBSCRIBERS ============ -->
+      <section class="dash-section" id="subscribers">
+        <div class="dash-head">
+          <div><h1>Subscribers</h1><p class="muted">People who left their email on the News page. Copy the list to email them (use BCC).</p></div>
+          <button class="btn btn-outline btn-sm" id="copySubscribersBtn" style="display:none;"><i class="bi bi-clipboard"></i> Copy all emails</button>
+        </div>
+        <div class="panel"><div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody id="subscribersBody"></tbody>
+        </table></div></div>
       </section>
 
       <!-- ============ MANAGE EXAMS ============ -->

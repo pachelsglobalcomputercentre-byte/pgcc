@@ -204,16 +204,4 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  /* ---------- Admission / newsletter demo forms ---------- */
-  document.querySelectorAll('.demo-form').forEach(form => {
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const btn = form.querySelector('button[type="submit"]');
-      if (!btn) return;
-      const original = btn.innerHTML;
-      btn.innerHTML = '<i class="bi bi-check2-circle"></i> Submitted';
-      setTimeout(() => { btn.innerHTML = original; form.reset(); }, 2600);
-    });
-  });
-
 });

@@ -59,10 +59,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       const live = await res.json();
       const course = Array.isArray(live) ? live.find(c => c.title === application.course) : null;
       amountNaira = course ? parseInt(String(course.price).replace(/[^\d]/g, ''), 10) : null;
-    } catch (err) { /* fall through to mock */ }
+    } catch (err) { /* handled below */ }
+    // Never charge a guessed amount.
     if (!amountNaira) {
-      const course = PGCC_DATA.courses.find(c => c.title === application.course);
-      amountNaira = course ? parseInt(course.price.replace(/[^\d]/g, ''), 10) : 50000;
+      showError('The fee for this course could not be confirmed. Please contact the school before paying.', 'Fee not available');
+      return;
     }
   }
 

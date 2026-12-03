@@ -76,7 +76,7 @@
         <div class="eyebrow">OUR STORY</div>
         <h2 style="font-size:clamp(26px,3vw,36px);">Named for growth — and built to prove it</h2>
         <p style="font-size:16px;">Pachels Global Computer Centre was founded on a simple idea: a computer school should feel like a place things grow — skills, confidence, and careers. Our sprout-and-leaf mark isn't just a logo; it's how we think about every student's journey, from first login to final certificate.</p>
-        <p style="font-size:16px;">Today, PGCC Institute — our training arm — runs eight career tracks out of our Benin City campus on the Benin–Lagos Expressway, blending physical classes with an online Student Portal so learning never has to stop at the classroom door.</p>
+        <p style="font-size:16px;">Today, PGCC Institute — our training arm — runs its courses out of our Benin City campus on the Benin–Lagos Expressway, blending physical classes with an online Student Portal so learning never has to stop at the classroom door.</p>
       </div>
     </div>
   </div>
@@ -106,7 +106,7 @@
       <h2>The values behind every class</h2>
     </div>
     <div class="grid grid-4 reveal-stagger">
-      <div class="feature"><div class="feature-ic"><i class="bi bi-hand-index-thumb"></i></div><h3>Hands-On First</h3><p>We teach by building — every course ends with a real project, not just a quiz.</p></div>
+      <div class="feature"><div class="feature-ic"><i class="bi bi-hand-index-thumb"></i></div><h3>Hands-On First</h3><p>We teach by building — you practise on real computers, not just read about them.</p></div>
       <div class="feature"><div class="feature-ic"><i class="bi bi-graph-up"></i></div><h3>Visible Progress</h3><p>Students and instructors both see the same dashboard — no surprises at exam time.</p></div>
       <div class="feature"><div class="feature-ic"><i class="bi bi-people"></i></div><h3>Small Classes</h3><p>Instructors know your name and where you're stuck — not just your score.</p></div>
       <div class="feature"><div class="feature-ic"><i class="bi bi-shield-check"></i></div><h3>Honest Certificates</h3><p>You earn a PGCC certificate by demonstrating skill, not just attendance.</p></div>
@@ -152,7 +152,9 @@
 <button class="to-top" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
 <a href="ai-assistant.html" class="ai-fab"><span class="ring"><i class="bi bi-stars"></i></span> Ask AI Tutor</a>
 
+<script src="assets/js/site-config.js"></script>
 <script src="assets/js/data.js"></script>
+<script src="assets/js/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>
 <script>
@@ -164,7 +166,9 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="muted" style="font-size:13px;margin-bottom:8px;">${i.dept} Faculty</p>
       <span class="pill pill-amber"><i class="bi bi-star-fill"></i> ${i.rating}</span>
     </div>`).join('');
-  document.querySelector('#aboutGallery').innerHTML = PGCC_DATA.gallery.map(src => `<a href="gallery.html"><img src="${src}" onerror="${ONERR}" alt="Campus photo" loading="lazy"></a>`).join('');
+  PGCC_SITE.gallery().then(photos => {
+    document.querySelector('#aboutGallery').innerHTML = photos.slice(0, 8).map(PGCC_SITE.galleryLink).join('');
+  });
 });
 </script>
 </body>

@@ -96,6 +96,7 @@
 
 <script src="assets/js/site-config.js"></script>
 <script src="assets/js/data.js"></script>
+<script src="assets/js/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/footer.js"></script>
 <script>
@@ -140,14 +141,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       img: resolveUploadUrl(a.image), attachments: a.attachments
     });
   } catch (err) {
-    // fall back to demo data by index, so the page still works before the backend is connected
-    const demo = PGCC_DATA.news[parseInt(id, 10)];
-    if (demo) {
-      showArticle({ title: demo.title, excerpt: demo.excerpt, bodyHtml: `<p>${demo.excerpt}</p>`, category: demo.cat, date: demo.date, img: demo.img, attachments: [] });
-    } else {
-      loading.style.display = 'none';
-      notFound.style.display = 'block';
-    }
+    loading.style.display = 'none';
+    notFound.style.display = 'block';
   }
 });
 </script>

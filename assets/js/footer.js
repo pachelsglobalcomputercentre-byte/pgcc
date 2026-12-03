@@ -43,15 +43,15 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="footer-col">
           <h5>Get in Touch</h5>
-          <a href="#"><i class="bi bi-geo-alt"></i> First Floor, 30 Okhunmwun Junction, Iguosa, Benin–Lagos Expressway, Benin City, Edo State</a>
-          <a href="tel:08070738025"><i class="bi bi-telephone"></i> 0807 073 8025</a>
-          <a href="tel:08055112416"><i class="bi bi-telephone"></i> 0805 511 2416</a>
-          <a href="mailto:pachelsglobalcomputercentre@gmail.com"><i class="bi bi-envelope"></i> pachelsglobalcomputercentre@gmail.com</a>
+          <a href="${base}contact.html"><i class="bi bi-geo-alt"></i> <span data-school="address">First Floor, 30 Okhunmwun Junction, Iguosa, Benin–Lagos Expressway, Benin City, Edo State</span></a>
+          <span data-school-phones style="display:contents;"><a href="tel:08070738025"><i class="bi bi-telephone"></i> 0807 073 8025</a>
+          <a href="tel:08055112416"><i class="bi bi-telephone"></i> 0805 511 2416</a></span>
+          <a href="mailto:pachelsglobalcomputercentre@gmail.com" data-school-mail><i class="bi bi-envelope"></i> <span data-school="email">pachelsglobalcomputercentre@gmail.com</span></a>
         </div>
       </div>
       <div class="footer-bottom">
         <span>© <span id="footerYear"></span> Pachels Global Computer Centre (PGCC Institute). All rights reserved.</span>
-        <span>Front-end preview build · Designed for PGCC Institute, Benin City</span>
+        <span>Benin City, Edo State, Nigeria</span>
       </div>
     </div>`;
 

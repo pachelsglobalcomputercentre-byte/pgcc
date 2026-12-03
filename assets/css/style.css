@@ -656,3 +656,6 @@ textarea.form-control { resize: vertical; min-height: 120px; }
   .cta-band { padding: 40px 26px; flex-direction: column; text-align: center; }
   .stat-block { border-right: none; border-bottom: 1px solid var(--line); }
 }
+
+/* Live totals stay hidden until real figures have loaded */
+[data-live-group][hidden] { display: none !important; }

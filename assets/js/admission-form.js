@@ -20,20 +20,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   /* ---------- Courses, filtered by training mode ---------- */
   const courseSel = document.querySelector('#admissionCourseSelect');
   const modeSel = document.querySelector('#admissionDeliveryModeSelect');
-  let allCourses = []; // { title, mode } — mode is null for demo data (no filtering possible)
-
-  try {
-    const res = await fetch(`${API_BASE_URL}/courses`);
-    const live = await res.json();
-    if (Array.isArray(live) && live.length) {
-      allCourses = live.map(c => ({ title: c.title, mode: c.deliveryMode === 'physical' ? 'physical' : 'online' }));
-    } else {
-      allCourses = PGCC_DATA.courses.map(c => ({ title: c.title, mode: null }));
-    }
-  } catch (err) {
-    console.warn('Could not load live courses, showing demo catalog instead:', err.message);
-    allCourses = PGCC_DATA.courses.map(c => ({ title: c.title, mode: null }));
-  }
+  let allCourses = []; // the school's published courses: { title, mode }
+  let coursesState = 'loading'; // 'loading' | 'ready' | 'failed'
+  const escOpt = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function populateCourses(selectedTitle) {
     const mode = modeSel.value;
@@ -42,21 +31,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       courseSel.disabled = true;
       return;
     }
-    const matching = allCourses.filter(c => c.mode === null || c.mode === mode);
+    const matching = allCourses.filter(c => c.mode === mode);
     courseSel.disabled = false;
     courseSel.innerHTML = matching.length
-      ? '<option value="">Select a course</option>' + matching.map(c => `<option>${c.title}</option>`).join('')
-      : '<option value="">No courses available for this training mode yet</option>';
+      ? '<option value="">Select a course</option>' + matching.map(c => `<option>${escOpt(c.title)}</option>`).join('')
+      : `<option value="">${{ loading: 'Loading courses…', failed: 'Courses could not be loaded — please refresh the page' }[coursesState] || 'No courses available for this training mode yet'}</option>`;
     if (selectedTitle && matching.some(c => c.title === selectedTitle)) courseSel.value = selectedTitle;
   }
 
+  // Loaded in the background so the form works while the server wakes up.
   // Preselect from ?course= (the "Apply for this Course" button): also set the
   // training mode to that course's own mode, so the pair is always consistent.
-  const params = new URLSearchParams(window.location.search);
-  const preselected = params.get('course');
-  const preselectedCourse = allCourses.find(c => c.title === preselected);
-  if (preselectedCourse && preselectedCourse.mode) modeSel.value = preselectedCourse.mode;
-  populateCourses(preselectedCourse ? preselectedCourse.title : '');
+  populateCourses('');
+  PGCC_SITE.get('/courses').then(live => {
+    allCourses = live.map(c => ({ title: c.title, mode: c.deliveryMode === 'physical' ? 'physical' : 'online' }));
+    coursesState = 'ready';
+    const wanted = allCourses.find(c => c.title === new URLSearchParams(window.location.search).get('course'));
+    if (wanted && !modeSel.value) modeSel.value = wanted.mode;
+    populateCourses(wanted ? wanted.title : '');
+  }).catch(() => { coursesState = 'failed'; populateCourses(''); });
 
   modeSel.addEventListener('change', () => populateCourses(''));
 

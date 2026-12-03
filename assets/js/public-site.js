@@ -1,0 +1,142 @@
+/* =========================================================
+   PGCC INSTITUTE — LIVE DATA FOR THE PUBLIC PAGES
+   Courses, news, photos, totals and contact details all come
+   from the server. If something isn't there yet, the page says
+   so (or hides the box) — it never shows sample content.
+
+   Markup hooks:
+     data-live="students"   filled with a live total; a total of 0
+                            hides its own box
+     data-live-group hidden shown once at least one total is in
+     data-school="address"  replaced by Website Settings when set
+   ========================================================= */
+const PGCC_SITE = (() => {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** GET from the API; one retry, because the server may be waking up. */
+  async function get(path, tries = 2) {
+    try {
+      const res = await fetch(`${API_BASE_URL}${path}`);
+      if (!res.ok) throw new Error(`Server answered ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      if (tries <= 1) throw err;
+      await new Promise(r => setTimeout(r, 2500));
+      return get(path, tries - 1);
+    }
+  }
+
+  const note = (icon, title, text = '') => `
+    <div style="grid-column:1/-1;text-align:center;padding:36px 12px;color:var(--ink-soft);">
+      <i class="bi ${icon}" style="font-size:26px;color:var(--green-700);"></i>
+      <p style="margin:10px 0 0;font-weight:700;">${esc(title)}</p>${text ? `<p style="margin:4px 0 0;font-size:14px;">${esc(text)}</p>` : ''}
+    </div>`;
+
+  // "30,000" → "₦30,000"; leave anything already written with a currency alone.
+  const price = p => { const t = String(p || '').trim(); return !t ? 'Ask for fee' : /^[\d,.\s]+$/.test(t) ? `₦${t}` : t; };
+
+  /** The published courses, or null after writing the reason into `grid`. */
+  async function courses(grid) {
+    grid.innerHTML = note('bi-arrow-repeat', 'Loading courses…');
+    try {
+      const live = await get('/courses');
+      if (!live.length) { grid.innerHTML = note('bi-journal-bookmark', 'No courses are open right now', 'Please check back soon or contact the school.'); return null; }
+      return live.map(c => ({
+        title: c.title, cat: c.category || 'General', level: c.level || 'Beginner', price: price(c.price),
+        duration: c.duration || '—', desc: c.description || '', modules: (c.modules || []).length,
+        mode: c.deliveryMode === 'physical' ? 'physical' : 'online', img: c.image ? resolveUploadUrl(c.image) : FALLBACK_IMG
+      }));
+    } catch (err) {
+      grid.innerHTML = note('bi-wifi-off', 'Courses could not be loaded', 'Please refresh the page in a moment.');
+      return null;
+    }
+  }
+
+  function courseCard(c, { apply = false } = {}) {
+    const physical = c.mode === 'physical';
+    return `
+      <div class="card course-card" data-category="${esc(c.cat)}" data-mode="${c.mode}">
+        <div class="thumb"><img src="${esc(c.img)}" onerror="${ONERR}" alt="${esc(c.title)}"><span class="course-level">${esc(c.level)}</span><span class="course-price">${esc(c.price)}</span></div>
+        <div class="course-body">
+          <div class="flex items-center justify-between" style="gap:8px;">
+            <span class="course-cat">${esc(c.cat)}</span>
+            <span class="pill ${physical ? 'pill-amber' : 'pill-green'}" style="font-size:11px;"><i class="bi bi-${physical ? 'building' : 'laptop'}"></i> ${physical ? 'Physical' : 'Online'}</span>
+          </div>
+          <h3>${esc(c.title)}</h3>
+          <p>${esc(c.desc)}</p>
+          <div class="course-meta">
+            <span><i class="bi bi-clock"></i> ${esc(c.duration)}</span>
+            ${c.modules ? `<span><i class="bi bi-collection"></i> ${c.modules} module${c.modules === 1 ? '' : 's'}</span>` : ''}
+          </div>
+          ${apply ? `<a href="admission.html?course=${encodeURIComponent(c.title)}" class="btn btn-outline btn-sm btn-block" style="margin-top:16px;">Apply for this Course</a>` : ''}
+        </div>
+      </div>`;
+  }
+
+  /** Photos the admin uploaded; the stock pictures only until there are some. */
+  async function gallery() {
+    try {
+      const live = await get('/site/gallery');
+      if (live.length) return live.map(p => ({ url: resolveUploadUrl(p.imageUrl), caption: p.caption || '' }));
+    } catch (err) { /* keep the existing pictures */ }
+    return PGCC_DATA.gallery.map(url => ({ url, caption: '' }));
+  }
+  const galleryLink = p => `<a href="gallery.html"><img src="${esc(p.url)}" onerror="${ONERR}" alt="${esc(p.caption || 'Campus photo')}" loading="lazy"></a>`;
+
+  function fillStats(stats) {
+    document.querySelectorAll('[data-live]').forEach(el => {
+      const n = Number(stats[el.dataset.live]) || 0;
+      el.textContent = n.toLocaleString();
+      el.parentElement.hidden = !n;
+      el.parentElement.style.display = n ? '' : 'none';
+      if (n) el.closest('[data-live-group]')?.removeAttribute('hidden');
+    });
+  }
+  function fillSchool(school) {
+    Object.entries(school).forEach(([key, value]) => {
+      if (value) document.querySelectorAll(`[data-school="${key}"]`).forEach(el => { el.textContent = value; });
+    });
+    if (school.email) document.querySelectorAll('[data-school-mail]').forEach(a => { a.href = `mailto:${school.email}`; });
+    if (school.phone) {
+      const links = school.phone.split(/[,;·/|]+/).map(p => p.trim()).filter(Boolean)
+        .map(p => `<a href="tel:${esc(p.replace(/[^\d+]/g, ''))}"><i class="bi bi-telephone"></i> ${esc(p)}</a>`).join('');
+      document.querySelectorAll('[data-school-phones]').forEach(el => { el.innerHTML = links; });
+    }
+    const map = document.querySelector('#schoolMap');
+    if (map && school.address) map.src = `https://www.google.com/maps?q=${encodeURIComponent(school.address)}&output=embed`;
+  }
+
+  function wireSubscribe() {
+    const form = document.querySelector('#subscribeForm');
+    form?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const status = document.querySelector('#subscribeStatus');
+      const show = t => { status.textContent = t; status.style.display = 'block'; };
+      const email = form.elements.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return show('Please enter a valid email address.');
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE_URL}/site/subscribe`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, website: form.elements.website.value })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'Could not subscribe. Please try again.');
+        form.reset();
+        show('Thank you — you are on the list.');
+      } catch (err) {
+        show(err instanceof TypeError ? 'Could not reach the server. Please try again in a moment.' : err.message);
+      }
+      btn.disabled = false;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    wireSubscribe();
+    get('/site').then(site => { fillStats(site.stats); fillSchool(site.school); })
+      .catch(() => { /* totals stay hidden; contact details keep the page's own text */ });
+  });
+
+  return { get, esc, note, courses, courseCard, gallery, galleryLink };
+})();
