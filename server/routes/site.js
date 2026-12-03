@@ -13,8 +13,8 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 
 /* =========================================================
    PUBLIC WEBSITE DATA — live figures for the marketing pages.
-   Only totals and the school's own contact details are public;
-   never student or tutor names.
+   Totals, the school's own contact details, and its tutors
+   (name, photo, department, courses). Never student details.
    ========================================================= */
 const router = express.Router();
 const admin = [requireAuth, requireRole('admin')];
@@ -46,6 +46,20 @@ router.get('/', async (req, res) => {
     // Blank until the admin fills in Website Settings; pages then keep their own text.
     school: { address: settings?.address || '', phone: settings?.phone || '', email: settings?.email || '' }
   });
+});
+
+/* GET /api/site/tutors — the About page's faculty: every active tutor's name,
+   photo, department and published courses. Never an email, phone or id. */
+router.get('/tutors', async (req, res) => {
+  const [tutors, courses] = await Promise.all([
+    User.find({ role: 'instructor', status: { $ne: 'suspended' } }).select('name profileImage department assignedCourses').sort({ name: 1 }),
+    Course.find({ status: 'published' }).select('title')
+  ]);
+  const live = new Set(courses.map(c => c.title));
+  res.json(tutors.map(t => ({
+    name: t.name, photo: t.profileImage || '', department: t.department || '',
+    courses: (t.assignedCourses || []).filter(c => live.has(c))
+  })));
 });
 
 /* ---------- Gallery ---------- */

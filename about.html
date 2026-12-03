@@ -114,12 +114,12 @@
   </div>
 </section>
 
-<section class="section section-panel" id="facultySection">
+<section class="section section-panel" id="facultySection" style="display:none;">
   <div class="container">
     <div class="section-head center reveal">
       <div class="eyebrow" style="justify-content:center;">LEADERSHIP & FACULTY</div>
       <h2>Instructors who track your growth personally</h2>
-      <p>A sample of the team guiding students through our career tracks.</p>
+      <p>The team guiding students through our courses.</p>
     </div>
     <div class="grid grid-4 reveal-stagger" id="aboutFaculty"></div>
   </div>
@@ -159,20 +159,18 @@
 <script src="assets/js/footer.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  // Once real comments exist the sample faculty leaves; tutors who posted a
-  // comment agreed to be named on the website, so they are shown instead.
-  PGCC_SITE.reviews().then(r => {
-    const people = !r ? [] : r.any
-      ? r.reviews.filter(t => t.role === 'instructor').map(t => ({ name: t.name, sub: t.detail, pic: PGCC_SITE.initial(t.name, 84, 'margin:0 auto 16px;') }))
-      : PGCC_DATA.adminInstructors.map(i => ({ name: i.name, sub: `${i.dept} Faculty`, rating: i.rating, pic: `<img src="${i.avatar}" onerror="${ONERR}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;margin:0 auto 16px;" alt="">` }));
-    document.querySelector('#facultySection').style.display = people.length ? '' : 'none';
-    document.querySelector('#aboutFaculty').innerHTML = people.map(p => `
-      <div class="feature text-center">${p.pic}
-        <h3 style="font-size:16.5px;">${PGCC_SITE.esc(p.name)}</h3>
-        <p class="muted" style="font-size:13px;margin-bottom:8px;">${PGCC_SITE.esc(p.sub)}</p>
-        ${p.rating ? `<span class="pill pill-amber"><i class="bi bi-star-fill"></i> ${p.rating}</span>` : ''}
+  // The school's real tutors (Admin → Manage Tutors). Hidden if there are none.
+  PGCC_SITE.get('/site/tutors').then(tutors => {
+    const esc = PGCC_SITE.esc;
+    document.querySelector('#facultySection').style.display = tutors.length ? '' : 'none';
+    document.querySelector('#aboutFaculty').innerHTML = tutors.map(t => `
+      <div class="feature text-center">
+        ${t.photo ? `<img src="${esc(resolveUploadUrl(t.photo))}" onerror="${ONERR}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;margin:0 auto 16px;" alt="${esc(t.name)}">` : PGCC_SITE.initial(t.name, 84, 'margin:0 auto 16px;')}
+        <h3 style="font-size:16.5px;">${esc(t.name)}</h3>
+        ${t.department ? `<p class="muted" style="font-size:13px;margin-bottom:8px;">${esc(t.department)}</p>` : ''}
+        ${t.courses.map(c => `<span class="pill pill-green" style="font-size:11.5px;margin:2px;white-space:normal;">${esc(c)}</span>`).join('')}
       </div>`).join('');
-  });
+  }).catch(() => { /* server unreachable: the section stays hidden */ });
   PGCC_SITE.gallery().then(photos => {
     document.querySelector('#aboutGallery').innerHTML = photos.slice(0, 8).map(PGCC_SITE.galleryLink).join('');
   });

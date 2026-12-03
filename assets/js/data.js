@@ -4,8 +4,8 @@
    are NOT here: they come from the server.
 
    Still placeholder content, waiting for the school's own:
-     testimonials, adminInstructors — sample people; they leave the site
-                        as soon as a student or tutor posts a real comment
+     testimonials     — sample people; they leave the site as soon as a
+                        student or tutor posts a real comment
      gallery          — stock photos, replaced automatically as soon
                         as the admin uploads photos (Admin → Gallery)
    aiTutorSeed belongs to the AI Tutor, which is not built yet.
@@ -22,14 +22,6 @@ const PGCC_DATA = {
     { name: "Precious Uwagboe", role: "Digital Marketing Graduate", avatar: "https://i.pravatar.cc/100?img=45", quote: "I run ads for three local businesses now, all because of what I learned here. Worth every naira." },
     { name: "Samuel Ehizele", role: "Data Analysis Student", avatar: "https://i.pravatar.cc/100?img=14", quote: "Small class sizes meant I could actually ask questions. The AI Tutor helps me practice at night too." },
     { name: "Faith Okoro", role: "Graphic Design Graduate", avatar: "https://i.pravatar.cc/100?img=29", quote: "My portfolio from PGCC got me freelance clients before I even graduated." }
-  ],
-
-  adminInstructors: [
-    { name: "Grace Imarhiagbe", id: "PGCC/INS/2021/07", dept: "Software Engineering", students: 86, rating: 4.9, avatar: "https://i.pravatar.cc/100?img=47" },
-    { name: "Michael Uyi", id: "PGCC/INS/2022/11", dept: "Data & Analytics", students: 64, rating: 4.8, avatar: "https://i.pravatar.cc/100?img=52" },
-    { name: "Faith Aigbogun", id: "PGCC/INS/2020/03", dept: "Business & Marketing", students: 91, rating: 4.7, avatar: "https://i.pravatar.cc/100?img=36" },
-    { name: "David Ehis", id: "PGCC/INS/2023/14", dept: "IT Infrastructure", students: 47, rating: 4.6, avatar: "https://i.pravatar.cc/100?img=60" },
-    { name: "Rita Osaigbovo", id: "PGCC/INS/2019/02", dept: "Design", students: 58, rating: 4.9, avatar: "https://i.pravatar.cc/100?img=41" }
   ],
 
   gallery: [
