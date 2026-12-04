@@ -2225,6 +2225,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <td><a href="#" data-view-applicants="${p._id}" style="font-weight:700;color:var(--green-700);">${p.applicants}</a>${p.newApplicants ? ` <span class="pill pill-amber" style="font-size:10.5px;">${p.newApplicants} new</span>` : ''}</td>
         <td>${statusHtml}</td>
         <td class="row-actions">
+          ${p.status === 'open' && p.accepting ? `<button class="icon-btn" data-share-position="${p._id}" title="Share this opening (link to it on the home page)"><i class="bi bi-share"></i></button>` : ''}
           <button class="btn btn-outline btn-sm" data-toggle-position="${p._id}">${p.status === 'open' ? '<i class="bi bi-pause-circle"></i> Close' : '<i class="bi bi-play-circle"></i> Reopen'}</button>
           <button class="icon-btn" data-edit-position="${p._id}" title="Edit"><i class="bi bi-pencil"></i></button>
           <button class="icon-btn" data-delete-position="${p._id}" title="Delete"><i class="bi bi-trash"></i></button>
@@ -2232,6 +2233,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('') || `<tr><td colspan="6"><div class="empty-state"><div class="ic"><i class="bi bi-briefcase"></i></div><h4>No positions yet</h4><p class="muted">Click <b>Add Position</b> to post a job or IT placement on the home page.</p></div></td></tr>`;
 
     body.querySelectorAll('[data-edit-position]').forEach(b => b.addEventListener('click', () => openPositionModal(b.dataset.editPosition)));
+    // The same link visitors get from the Share button on the home page.
+    body.querySelectorAll('[data-share-position]').forEach(b => b.addEventListener('click', () => {
+      const p = livePositions.find(x => x._id === b.dataset.sharePosition);
+      PGCC_SHARE.open({
+        title: `${p.title} — PGCC Institute`,
+        text: `${p.type === 'it' ? 'IT / SIWES placement' : 'Job opening'} at PGCC Institute, Benin City: ${p.title}. See the details and apply here:`,
+        url: new URL(`../index.html#job-${p._id}`, location.href).href
+      });
+    }));
     body.querySelectorAll('[data-toggle-position]').forEach(b => b.addEventListener('click', () => togglePosition(b.dataset.togglePosition)));
     body.querySelectorAll('[data-delete-position]').forEach(b => b.addEventListener('click', () => deletePosition(b.dataset.deletePosition)));
     body.querySelectorAll('[data-view-applicants]').forEach(a => a.addEventListener('click', (e) => {

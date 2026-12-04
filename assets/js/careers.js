@@ -3,6 +3,10 @@
    Lists open positions (added by admin), and submits the
    application form with passport, CV and application letter
    to the backend, which saves it and emails the school.
+
+   Sharing: every opening has its own link, index.html#job-<id>.
+   Opening that link scrolls to the opening and highlights it;
+   index.html#careers opens the whole section.
    ========================================================= */
 document.addEventListener('DOMContentLoaded', () => {
   const grid = document.querySelector('#careersGrid');
@@ -24,6 +28,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtDate = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const typeLabel = t => t === 'it' ? 'IT / SIWES' : 'Job';
+  const SHORT = 220;
+  const pageUrl = hash => `${location.origin}${location.pathname}#${hash}`;
+  const jobUrl = p => pageUrl(`job-${p._id}`);
+  function shareJob(p) {
+    PGCC_SHARE.open({
+      title: `${p.title} — PGCC Institute`,
+      text: `${p.type === 'it' ? 'IT / SIWES placement' : 'Job opening'} at PGCC Institute, Benin City: ${p.title}${p.deadline ? ` (closes ${fmtDate(p.deadline)})` : ''}. See the details and apply here:`,
+      url: jobUrl(p)
+    });
+  }
+  document.querySelector('#shareCareersBtn')?.addEventListener('click', () => PGCC_SHARE.open({
+    title: 'Careers & IT placement — PGCC Institute',
+    text: 'Job openings and IT / SIWES placements at PGCC Institute, Benin City. See them and apply here:',
+    url: pageUrl('careers')
+  }));
 
   // State of origin dropdown (list lives in site-config.js)
   const stateSel = document.querySelector('#cState');
@@ -40,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!res.ok) throw new Error('bad response');
       positions = await res.json();
       renderPositions();
+      openFromLink();
     } catch (err) {
       console.warn('Could not load positions:', err.message);
       grid.innerHTML = emptyHTML('bi-wifi-off', 'Could not load open positions', 'Please refresh the page in a moment.');
@@ -61,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     grid.innerHTML = list.map(p => `
-      <div class="feature" style="display:flex;flex-direction:column;">
+      <div class="feature" id="job-${p._id}" style="display:flex;flex-direction:column;">
         <div class="flex gap-8" style="flex-wrap:wrap;margin-bottom:12px;">
           <span class="pill ${p.type === 'it' ? 'pill-sky' : 'pill-green'}"><i class="bi bi-${p.type === 'it' ? 'mortarboard' : 'briefcase'}"></i> ${typeLabel(p.type)}</span>
           ${p.employmentType ? `<span class="pill pill-outline">${esc(p.employmentType)}</span>` : ''}
@@ -71,15 +91,49 @@ document.addEventListener('DOMContentLoaded', () => {
           ${p.department ? `<i class="bi bi-diagram-3"></i> ${esc(p.department)} &nbsp;` : ''}
           ${p.location ? `<i class="bi bi-geo-alt"></i> ${esc(p.location)}` : ''}
         </p>
-        ${p.description ? `<p style="font-size:14px;white-space:pre-line;">${esc(p.description.length > 220 ? p.description.slice(0, 220) + '…' : p.description)}</p>` : ''}
+        ${p.description ? `<p style="font-size:14px;white-space:pre-line;" data-desc>${esc(p.description.length > SHORT ? p.description.slice(0, SHORT) + '…' : p.description)}</p>${p.description.length > SHORT ? `<button type="button" data-more="${p._id}" style="align-self:flex-start;background:none;border:0;padding:0;margin:-6px 0 12px;color:var(--green-700);font-weight:700;font-size:13.5px;cursor:pointer;">Read more</button>` : ''}` : ''}
         ${p.requirements ? `<details style="font-size:13.5px;margin-bottom:10px;"><summary style="cursor:pointer;font-weight:700;color:var(--green-700);">Requirements</summary><p style="white-space:pre-line;margin:8px 0 0;font-size:13.5px;">${esc(p.requirements)}</p></details>` : ''}
         <div style="margin-top:auto;padding-top:14px;border-top:1px dashed var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <span class="muted" style="font-size:12.5px;">${p.deadline ? `<i class="bi bi-calendar-event"></i> Closes ${fmtDate(p.deadline)}` : 'Open until filled'}</span>
-          <button type="button" class="btn btn-primary btn-sm" data-apply="${p._id}">Apply <i class="bi bi-arrow-right"></i></button>
+          <span style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" data-share-job="${p._id}" title="Share this opening"><i class="bi bi-share"></i> Share</button>
+            <button type="button" class="btn btn-primary btn-sm" data-apply="${p._id}">Apply <i class="bi bi-arrow-right"></i></button>
+          </span>
         </div>
       </div>`).join('');
     grid.querySelectorAll('[data-apply]').forEach(b => b.addEventListener('click', () => openForm(b.dataset.apply)));
+    grid.querySelectorAll('[data-share-job]').forEach(b => b.addEventListener('click', () => shareJob(positions.find(p => p._id === b.dataset.shareJob))));
+    grid.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => expand(b.dataset.more)));
   }
+
+  /** Show an opening's full description and its requirements. */
+  function expand(id) {
+    const p = positions.find(x => x._id === id), card = document.getElementById(`job-${id}`);
+    if (!p || !card) return;
+    const desc = card.querySelector('[data-desc]');
+    if (desc) desc.textContent = p.description;
+    card.querySelector('[data-more]')?.remove();
+    const req = card.querySelector('details');
+    if (req) req.open = true;
+  }
+
+  /** Arrived from a shared link (#job-<id>): show that opening, or say it has closed. */
+  function openFromLink() {
+    const m = location.hash.match(/^#job-([a-f0-9]{24})$/i);
+    if (!m) return;
+    if (filter !== 'all') document.querySelector('[data-careers-filter="all"]')?.click();
+    const card = document.getElementById(`job-${m[1]}`);
+    if (card) {
+      expand(m[1]);
+      grid.querySelectorAll('.job-highlight').forEach(c => c.classList.remove('job-highlight'));
+      card.classList.add('job-highlight');
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      grid.insertAdjacentHTML('afterbegin', '<p class="careers-notice" role="status"><i class="bi bi-info-circle"></i> The opening in that link has closed or is no longer available. Here are the current openings.</p>');
+      document.querySelector('#careers').scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+  window.addEventListener('hashchange', () => { if (positions.length) openFromLink(); });
 
   document.querySelectorAll('[data-careers-filter]').forEach(chip => chip.addEventListener('click', () => {
     document.querySelectorAll('[data-careers-filter]').forEach(c => c.classList.toggle('active', c === chip));

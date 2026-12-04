@@ -656,3 +656,23 @@ textarea.form-control { resize: vertical; min-height: 120px; }
   .cta-band { padding: 40px 26px; flex-direction: column; text-align: center; }
   .stat-block { border-right: none; border-bottom: 1px solid var(--line); }
 }
+
+/* Share panel (assets/js/share.js) */
+.share-overlay { position: fixed; inset: 0; z-index: 1200; background: rgba(10, 31, 20, 0.55); display: none; align-items: center; justify-content: center; padding: 18px; }
+.share-overlay.open { display: flex; }
+.share-box { width: 100%; max-width: 440px; background: #fff; border-radius: var(--r-lg); padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.25); }
+.share-x { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; color: var(--ink-soft); cursor: pointer; }
+.share-x:hover { background: var(--green-100); color: var(--green-700); }
+.share-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.share-grid a, .share-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border: 1.5px solid var(--line); border-radius: var(--r-md); background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; font-family: inherit; }
+.share-grid a:hover, .share-grid button:hover { border-color: var(--green-500); background: var(--green-100); color: var(--green-700); }
+.share-grid i { font-size: 22px; color: var(--green-700); }
+.share-copy { display: flex; gap: 8px; }
+.share-copy .form-control { flex: 1; min-width: 0; font-size: 13px; }
+.share-copy .btn { white-space: nowrap; }
+
+/* A job opened from a shared link */
+[id^="job-"] { scroll-margin-top: 110px; }
+.job-highlight { outline: 3px solid var(--green-500); outline-offset: 3px; animation: jobGlow 1.6s ease-out 2; }
+@keyframes jobGlow { 0% { box-shadow: 0 0 0 0 rgba(52,198,111,0.55); } 100% { box-shadow: 0 0 0 18px rgba(52,198,111,0); } }
+.careers-notice { grid-column: 1 / -1; background: #fff7e6; border: 1px solid #f3d08a; color: #7a5200; border-radius: var(--r-md); padding: 12px 16px; font-size: 14px; }
