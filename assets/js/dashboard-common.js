@@ -221,15 +221,15 @@ const PGCC_UI = {
         ? `<tr><td colspan="2" style="background:var(--paper-2);"><b>Module exams</b> <span class="muted" style="font-size:12px;">— ${g.weights.moduleExams} points shared by ${g.moduleExams.count} exam${g.moduleExams.count === 1 ? '' : 's'} · ${g.moduleExams.taken} written</span></td></tr>` +
           g.moduleExams.exams.map(e => `<tr><td style="padding-left:22px;">${esc(e.moduleTitle || e.title)}<br><span style="font-size:12px;">${examLine(e)}</span></td><td>${pts(e.points, e.maxPoints)}</td></tr>`).join('') +
           `<tr><td style="padding-left:22px;"><i>Module exams total</i></td><td>${pts(g.moduleExams.points, g.moduleExams.maxPoints)}</td></tr>`
-        : `<tr><td><b>Module exams</b><br><span class="muted" style="font-size:12px;">No module exams have been set for this course yet</span></td><td class="muted">—</td></tr>`,
+        : `<tr><td><b>Module exams</b><br><span class="muted" style="font-size:12px;">None set for this course yet — counts 0 until set and written</span></td><td>${pts(0, g.weights.moduleExams)}</td></tr>`,
       g.finalExam
         ? `<tr><td><b>Final exam</b><br><span style="font-size:12px;">${examLine(g.finalExam)}</span></td><td>${pts(g.finalExam.points, g.finalExam.maxPoints)}</td></tr>`
-        : `<tr><td><b>Final exam</b><br><span class="muted" style="font-size:12px;">Not set for this course yet</span></td><td class="muted">—</td></tr>`
+        : `<tr><td><b>Final exam</b><br><span class="muted" style="font-size:12px;">Not set for this course yet — counts 0 until set and written</span></td><td>${pts(0, g.weights.finalExam)}</td></tr>`
     ];
     return `
       <div class="table-wrap"><table class="data-table grade-breakdown"><thead><tr><th>Part</th><th>Points</th></tr></thead><tbody>${rows.join('')}
         <tr><td><b>Overall grade</b></td><td><b style="font-size:17px;color:var(--green-700);">${g.overall}%</b></td></tr></tbody></table></div>
-      <p class="hint" style="margin-top:8px;">Points come from results only: modules by how many are finished, each exam by how many questions ${you.toLowerCase() === 'you' ? 'you get' : 'the student gets'} right — e.g. 20 of 40 correct on the final earns half of its ${g.weights.finalExam} points.${g.scaled ? ' Some parts have no exams yet, so the overall grade is worked out from the parts that exist.' : ''}</p>`;
+      <p class="hint" style="margin-top:8px;">Points come from results only: modules by how many are finished, each exam by how many questions ${you.toLowerCase() === 'you' ? 'you get' : 'the student gets'} right — e.g. 20 of 40 correct on the final earns half of its ${g.weights.finalExam} points. The overall grade is out of all ${g.possiblePoints ?? 100} points: an exam not set or not written yet counts 0.</p>`;
   },
 
   /* ---------- Printable result statement ----------
@@ -269,8 +269,8 @@ const PGCC_UI = {
         </div>
         <div class="rs-tiles">
           ${tile('Modules covered', pts(g.modules.points, g.modules.maxPoints), `${g.modules.completed} of ${g.modules.total} finished`)}
-          ${tile('Module exams', g.moduleExams.count ? pts(g.moduleExams.points, g.moduleExams.maxPoints) : '—', g.moduleExams.count ? `${g.moduleExams.taken} of ${g.moduleExams.count} taken` : 'none set yet')}
-          ${tile('Final exam', f ? pts(f.points, f.maxPoints) : '—', f ? (f.taken ? `${f.correct}/${f.total} correct` : 'not taken') : 'not set yet')}
+          ${tile('Module exams', pts(g.moduleExams.points, g.weights.moduleExams), g.moduleExams.count ? `${g.moduleExams.taken} of ${g.moduleExams.count} taken` : 'none set yet — counts 0')}
+          ${tile('Final exam', f ? pts(f.points, f.maxPoints) : pts(0, g.weights.finalExam), f ? (f.taken ? `${f.correct}/${f.total} correct` : 'not taken — counts 0') : 'not set yet — counts 0')}
           ${tile('Overall grade', `<b class="rs-overall">${g.overall}%</b>`, `${g.earnedPoints ?? ''} of ${g.possiblePoints ?? 100} points`)}
         </div>
         <div class="table-wrap"><table class="data-table rs-table">
@@ -283,12 +283,12 @@ const PGCC_UI = {
               <td>${examCell(m.exam)}</td>
               <td>${m.exam ? pts(m.exam.points, m.exam.maxPoints) : '<span class="muted">—</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">This course has no modules yet.</td></tr>'}
             ${(g.modules.otherExams || []).map(e => `<tr><td></td><td><b>${esc(e.title)}</b></td><td colspan="3" class="muted">Exam</td><td>${examCell(e)}</td><td>${pts(e.points, e.maxPoints)}</td></tr>`).join('')}
-            <tr class="rs-sub"><td></td><td colspan="3"><b>Modules &amp; module exams</b></td><td>${pts(g.modules.points, g.modules.maxPoints)}</td><td></td><td>${g.moduleExams.count ? pts(g.moduleExams.points, g.moduleExams.maxPoints) : '—'}</td></tr>
-            <tr class="rs-final"><td></td><td colspan="4"><b>Final exam</b>${f ? ` <span class="muted">— ${esc(f.title)}</span>` : ''}</td><td>${f ? examCell(f) : '<span class="muted">Not set yet</span>'}</td><td>${f ? pts(f.points, f.maxPoints) : '—'}</td></tr>
+            <tr class="rs-sub"><td></td><td colspan="3"><b>Modules &amp; module exams</b></td><td>${pts(g.modules.points, g.modules.maxPoints)}</td><td></td><td>${pts(g.moduleExams.points, g.weights.moduleExams)}</td></tr>
+            <tr class="rs-final"><td></td><td colspan="4"><b>Final exam</b>${f ? ` <span class="muted">— ${esc(f.title)}</span>` : ''}</td><td>${f ? examCell(f) : '<span class="rs-zero">Not set yet — 0</span>'}</td><td>${f ? pts(f.points, f.maxPoints) : pts(0, g.weights.finalExam)}</td></tr>
             <tr class="rs-total"><td></td><td colspan="5"><b>Overall grade</b> <span class="muted">(${g.earnedPoints ?? ''} of ${g.possiblePoints ?? 100} points)</span></td><td><b class="rs-overall">${g.overall}%</b></td></tr>
           </tbody>
         </table></div>
-        <p class="hint rs-note">How this is worked out: modules ${g.weights.modules}% (shared equally by the ${g.modules.total} modules, earned when a module is finished), module exams ${g.weights.moduleExams}% (shared equally by the module exams), final exam ${g.weights.finalExam}%. Every exam earns its share × the questions answered correctly — e.g. 45 of 70 correct earns 64.3% of its points. An exam not taken counts 0.${g.scaled ? ' Some parts have no exams set yet, so the overall grade is worked out from the parts that exist.' : ''}</p>
+        <p class="hint rs-note">How this is worked out: modules ${g.weights.modules}% (shared equally by the ${g.modules.total} modules, earned when a module is finished), module exams ${g.weights.moduleExams}% (shared equally by the module exams), final exam ${g.weights.finalExam}%. Every exam earns its share × the questions answered correctly — e.g. 45 of 70 correct earns 64.3% of its points. The overall grade is out of all ${g.possiblePoints ?? 100} points: an exam not set or not taken yet counts 0.</p>
       </div>`;
   },
 

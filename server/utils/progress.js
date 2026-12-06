@@ -82,8 +82,8 @@ const round1 = n => Math.round(n * 10) / 10;
                                 An exam not written yet earns 0.
      final exam   (default 30): its share × correct answers
    e.g. 20/40 correct on the final = 50% of 30 = 15 points.
-   If a course has no module exams or no final exam (yet), the grade is out
-   of the parts that exist, scaled back to 100. */
+   The grade is always out of all three parts (normally 100 points). If a
+   course has no module exams or no final exam yet, that part counts 0. */
 async function computeGradeBreakdown(course, app, userId) {
   const prog = await computeModuleProgress(course, app);
   const w = {
@@ -120,7 +120,9 @@ async function computeGradeBreakdown(course, app, userId) {
   const examPoints = moduleExams.reduce((t, e) => t + exact(e, each), 0);
   const finalPoints = final ? exact(final, w.finalExam) : 0;
 
-  const possible = w.modules + (moduleExams.length ? w.moduleExams : 0) + (final ? w.finalExam : 0);
+  // Always out of all three parts (100 points): an exam that is not set yet,
+  // or not written yet, counts 0 — it never makes the other parts weigh more.
+  const possible = w.modules + w.moduleExams + w.finalExam;
   const earned = modulesPoints + examPoints + finalPoints;
   const overall = possible > 0 ? Math.round((earned / possible) * 100) : 0;
 
@@ -145,10 +147,9 @@ async function computeGradeBreakdown(course, app, userId) {
   return {
     overall,
     weights: w,
-    scaled: possible !== 100 && possible > 0, // some part has no exams yet
     earnedPoints: round1(earned), possiblePoints: possible,
     modules: { completed: prog.completedModules, total: prog.totalModules, points: round1(modulesPoints), maxPoints: w.modules, items, otherExams },
-    moduleExams: { count: moduleExams.length, taken: examRows.filter(r => r.taken).length, points: round1(examPoints), maxPoints: moduleExams.length ? w.moduleExams : 0, exams: examRows },
+    moduleExams: { count: moduleExams.length, taken: examRows.filter(r => r.taken).length, points: round1(examPoints), maxPoints: w.moduleExams, exams: examRows },
     finalExam: finalRow ? { ...finalRow, points: round1(finalPoints) } : null,
     progressPercent: prog.progressPercent
   };
