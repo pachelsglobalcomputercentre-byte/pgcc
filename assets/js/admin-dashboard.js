@@ -638,6 +638,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   let activeCourseFilter = 'all';
+  const courseModeOf = c => (c.deliveryMode === 'physical' || c.deliveryMode === 'both' ? c.deliveryMode : 'online');
   function renderCoursesGrid() {
     const grid = document.querySelector('#adminCoursesGrid');
     if (!grid) return;
@@ -647,13 +648,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const allCourses = liveCourses;
     const isLive = Array.isArray(liveCourses);
-    const courses = activeCourseFilter === 'all' ? allCourses : allCourses.filter(c => (c.deliveryMode || 'online') === activeCourseFilter);
+    // Online / Physical also list the courses offered both ways.
+    const courses = allCourses.filter(c => activeCourseFilter === 'all' || courseModeOf(c) === activeCourseFilter || (courseModeOf(c) === 'both' && activeCourseFilter !== 'both'));
     grid.innerHTML = courses.map(c => `
       <div class="card">
         <div class="thumb" style="aspect-ratio:16/10;overflow:hidden;position:relative;">
           <img src="${resolveImg(c.image || c.img)}" onerror="${ONERR}" style="width:100%;height:100%;object-fit:cover;" alt="">
           ${isLive ? `<span class="pill ${c.status === 'published' ? 'pill-green' : 'pill-amber'}" style="position:absolute;top:10px;left:10px;">${c.status === 'published' ? 'Published' : (c.lastEditedBy?.role === 'instructor' ? 'Tutor change — Pending Approval' : 'Draft — Pending Approval')}</span>` : ''}
-          <span class="pill ${c.deliveryMode === 'physical' ? 'pill-amber' : 'pill-sky'}" style="position:absolute;top:10px;right:10px;"><i class="bi bi-${c.deliveryMode === 'physical' ? 'building' : 'laptop'}"></i> ${c.deliveryMode === 'physical' ? 'Physical' : 'Online'}</span>
+          <span class="pill ${{ physical: 'pill-amber', both: 'pill-green' }[courseModeOf(c)] || 'pill-sky'}" style="position:absolute;top:10px;right:10px;">${{ physical: '<i class="bi bi-building"></i> Physical', both: '<i class="bi bi-laptop"></i><i class="bi bi-building"></i> Online &amp; Physical' }[courseModeOf(c)] || '<i class="bi bi-laptop"></i> Online'}</span>
         </div>
         <div class="course-body">
           <span class="course-cat">${c.category || c.cat || '—'}</span>
@@ -705,7 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mode = document.querySelector('#addStudentDeliveryModeSelect')?.value || 'online';
     const previous = sel.value;
     const all = liveCourses || [];
-    const matching = all.filter(c => (c.deliveryMode || 'online') === mode);
+    const matching = all.filter(c => courseModeOf(c) === mode || courseModeOf(c) === 'both');
     sel.innerHTML = (matching.length ? matching : all).map(c => `<option>${c.title}</option>`).join('');
     if (matching.some(c => c.title === previous)) sel.value = previous;
   }

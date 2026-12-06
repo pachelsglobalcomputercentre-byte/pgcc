@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       courseSel.disabled = true;
       return;
     }
-    const matching = allCourses.filter(c => c.mode === mode);
+    const matching = allCourses.filter(c => c.mode === mode || c.mode === 'both');
     courseSel.disabled = false;
     courseSel.innerHTML = matching.length
       ? '<option value="">Select a course</option>' + matching.map(c => `<option>${escOpt(c.title)}</option>`).join('')
@@ -42,16 +42,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Loaded in the background so the form works while the server wakes up.
   // Preselect from ?course= (the "Apply for this Course" button): also set the
   // training mode to that course's own mode, so the pair is always consistent.
+  // A course offered both ways leaves the mode for the applicant to choose.
+  const modeHint = document.querySelector('#admissionModeHint');
+  let wantedTitle = '';
   populateCourses('');
   PGCC_SITE.get('/courses').then(live => {
-    allCourses = live.map(c => ({ title: c.title, mode: c.deliveryMode === 'physical' ? 'physical' : 'online' }));
+    allCourses = live.map(c => ({ title: c.title, mode: PGCC_SITE.modeOf(c) }));
     coursesState = 'ready';
     const wanted = allCourses.find(c => c.title === new URLSearchParams(window.location.search).get('course'));
-    if (wanted && !modeSel.value) modeSel.value = wanted.mode;
-    populateCourses(wanted ? wanted.title : '');
+    wantedTitle = wanted ? wanted.title : '';
+    if (wanted && !modeSel.value && wanted.mode !== 'both') modeSel.value = wanted.mode;
+    if (wanted?.mode === 'both' && modeHint) modeHint.textContent = `"${wanted.title}" is offered online and physically. Choose how you want to take it.`;
+    populateCourses(wantedTitle);
   }).catch(() => { coursesState = 'failed'; populateCourses(''); });
 
-  modeSel.addEventListener('change', () => populateCourses(''));
+  // Keep the chosen course when the mode changes, if that course is offered in the new mode too.
+  modeSel.addEventListener('change', () => { populateCourses(courseSel.value || wantedTitle); if (modeHint) modeHint.textContent = ''; });
 
   /* ---------- Populate nationality + state dropdowns ---------- */
   const natSel = document.querySelector('#nationalitySelect');

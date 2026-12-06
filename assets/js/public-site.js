@@ -31,6 +31,16 @@ const PGCC_SITE = (() => {
       <p style="margin:10px 0 0;font-weight:700;">${esc(title)}</p>${text ? `<p style="margin:4px 0 0;font-size:14px;">${esc(text)}</p>` : ''}
     </div>`;
 
+  /* Training modes: 'online', 'physical', or 'both' (taught both ways; the student picks one). */
+  const modeOf = c => (c.deliveryMode === 'physical' || c.deliveryMode === 'both' ? c.deliveryMode : 'online');
+  // Filter "online" or "physical" also shows the courses offered both ways; "both" shows only those.
+  const modeMatches = (mode, filter) => filter === 'all' || mode === filter || (mode === 'both' && filter !== 'both');
+  const modePill = mode => ({
+    online: '<span class="pill pill-green" style="font-size:11px;"><i class="bi bi-laptop"></i> Online</span>',
+    physical: '<span class="pill pill-amber" style="font-size:11px;"><i class="bi bi-building"></i> Physical</span>',
+    both: '<span class="pill pill-sky" style="font-size:11px;white-space:nowrap;"><i class="bi bi-laptop"></i><i class="bi bi-building"></i> Online &amp; Physical</span>'
+  }[mode] || '');
+
   // "30,000" → "₦30,000"; leave anything already written with a currency alone.
   const price = p => { const t = String(p || '').trim(); return !t ? 'Ask for fee' : /^[\d,.\s]+$/.test(t) ? `₦${t}` : t; };
 
@@ -43,7 +53,7 @@ const PGCC_SITE = (() => {
       return live.map(c => ({
         title: c.title, cat: c.category || 'General', level: c.level || 'Beginner', price: price(c.price),
         duration: c.duration || '—', desc: c.description || '', modules: (c.modules || []).length,
-        mode: c.deliveryMode === 'physical' ? 'physical' : 'online', img: c.image ? resolveUploadUrl(c.image) : FALLBACK_IMG
+        mode: modeOf(c), img: c.image ? resolveUploadUrl(c.image) : FALLBACK_IMG
       }));
     } catch (err) {
       grid.innerHTML = note('bi-wifi-off', 'Courses could not be loaded', 'Please refresh the page in a moment.');
@@ -52,14 +62,13 @@ const PGCC_SITE = (() => {
   }
 
   function courseCard(c, { apply = false } = {}) {
-    const physical = c.mode === 'physical';
     return `
       <div class="card course-card" data-category="${esc(c.cat)}" data-mode="${c.mode}">
         <div class="thumb"><img src="${esc(c.img)}" onerror="${ONERR}" alt="${esc(c.title)}"><span class="course-level">${esc(c.level)}</span><span class="course-price">${esc(c.price)}</span></div>
         <div class="course-body">
           <div class="flex items-center justify-between" style="gap:8px;">
             <span class="course-cat">${esc(c.cat)}</span>
-            <span class="pill ${physical ? 'pill-amber' : 'pill-green'}" style="font-size:11px;"><i class="bi bi-${physical ? 'building' : 'laptop'}"></i> ${physical ? 'Physical' : 'Online'}</span>
+            ${modePill(c.mode)}
           </div>
           <h3>${esc(c.title)}</h3>
           <p>${esc(c.desc)}</p>
@@ -149,5 +158,5 @@ const PGCC_SITE = (() => {
       .catch(() => { /* figures stay as —; contact details keep the page's own text */ });
   });
 
-  return { get, esc, note, courses, courseCard, gallery, galleryLink, reviews, reviewCard, initial };
+  return { get, esc, note, courses, courseCard, modeOf, modeMatches, gallery, galleryLink, reviews, reviewCard, initial };
 })();

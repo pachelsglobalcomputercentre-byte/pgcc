@@ -22,9 +22,14 @@ const router = express.Router();
 /* ---------- Public: only PUBLISHED courses (marketing site + admission form) ---------- */
 // Public responses never include lesson files/links or quiz answers —
 // those are only for the admin editor and (file-less) enrolled students.
+const courseMode = v => (v === 'physical' || v === 'both' ? v : 'online');
+
 router.get('/', async (req, res) => {
   const filter = { status: 'published' };
-  if (req.query.deliveryMode === 'online' || req.query.deliveryMode === 'physical') filter.deliveryMode = req.query.deliveryMode;
+  // ?deliveryMode=online / physical also lists the courses offered both ways.
+  const q = req.query.deliveryMode;
+  if (q === 'online' || q === 'physical') filter.deliveryMode = { $in: [q, 'both'] };
+  else if (q === 'both') filter.deliveryMode = 'both';
   const courses = await Course.find(filter).sort({ createdAt: -1 });
   res.json(courses.map(c => stripPrivateCourseContent(c.toObject())));
 });
@@ -61,7 +66,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('image'), asyn
   if (!b.title) return res.status(400).json({ error: 'Course title is required.' });
   const course = await Course.create({
     title: b.title, category: b.category, level: b.level, duration: b.duration,
-    price: b.price, description: b.description, deliveryMode: b.deliveryMode === 'physical' ? 'physical' : 'online',
+    price: b.price, description: b.description, deliveryMode: courseMode(b.deliveryMode),
     image: req.file ? req.file.url : (b.image || ''),
     status: 'draft', lastEditedBy: editorStamp(req.user)
   });
@@ -74,7 +79,7 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('image'), as
     title: b.title, category: b.category, level: b.level, duration: b.duration,
     price: b.price, description: b.description, status: 'draft', lastEditedBy: editorStamp(req.user)
   };
-  if (b.deliveryMode) update.deliveryMode = b.deliveryMode === 'physical' ? 'physical' : 'online';
+  if (b.deliveryMode) update.deliveryMode = courseMode(b.deliveryMode);
   if (b.weightModules !== undefined || b.weightModuleExams !== undefined || b.weightFinalExam !== undefined) {
     const w = { modules: Number(b.weightModules), moduleExams: Number(b.weightModuleExams), finalExam: Number(b.weightFinalExam) };
     if (Object.values(w).some(v => !Number.isFinite(v) || v < 0 || v > 100)) return res.status(400).json({ error: 'Each grade weight must be a number from 0 to 100.' });

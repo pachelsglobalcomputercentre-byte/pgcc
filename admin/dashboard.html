@@ -179,6 +179,7 @@
           <button class="chip active" data-course-filter="all">All</button>
           <button class="chip" data-course-filter="online"><i class="bi bi-laptop"></i> Online</button>
           <button class="chip" data-course-filter="physical"><i class="bi bi-building"></i> Physical</button>
+          <button class="chip" data-course-filter="both"><i class="bi bi-laptop"></i><i class="bi bi-building"></i> Online &amp; Physical</button>
         </div>
         <div class="grid grid-3" id="adminCoursesGrid"></div>
       </section>
@@ -204,8 +205,9 @@
                 <select class="form-control" id="courseDeliveryModeInput">
                   <option value="online">Online Training</option>
                   <option value="physical">Physical Training (in-person)</option>
+                  <option value="both">Online &amp; Physical (students choose one)</option>
                 </select>
-                <p class="hint">Every course belongs to exactly one mode — this keeps online and physical tracks from mixing.</p>
+                <p class="hint">Online &amp; Physical courses show under both modes; each student picks online or physical when applying.</p>
               </div>
             </div>
             <div class="form-row">

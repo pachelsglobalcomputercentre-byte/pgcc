@@ -72,6 +72,7 @@
       <button class="chip active" data-mode-filter="all">All Training Modes</button>
       <button class="chip" data-mode-filter="online"><i class="bi bi-laptop"></i> Online Training</button>
       <button class="chip" data-mode-filter="physical"><i class="bi bi-building"></i> Physical Training</button>
+      <button class="chip" data-mode-filter="both"><i class="bi bi-laptop"></i><i class="bi bi-building"></i> Online &amp; Physical</button>
     </div>
     <div class="filter-bar reveal" id="courseFilters"></div>
     <div class="grid grid-4 reveal-stagger" id="allCoursesGrid"></div>
@@ -143,7 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function applyFilters() {
     cards.forEach(card => {
       const matchesCategory = activeCategory === 'all' || card.dataset.category === activeCategory;
-      const matchesMode = activeMode === 'all' || card.dataset.mode === activeMode;
+      const matchesMode = PGCC_SITE.modeMatches(card.dataset.mode, activeMode);
       card.style.display = (matchesCategory && matchesMode) ? '' : 'none';
     });
   }
@@ -159,6 +160,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     activeMode = chip.dataset.modeFilter;
     applyFilters();
   }));
+  // courses.html?mode=both (from the home page) opens with that training mode chosen.
+  const wantedMode = new URLSearchParams(location.search).get('mode');
+  [...modeChips].find(c => c.dataset.modeFilter === wantedMode)?.click();
 });
 </script>
 </body>

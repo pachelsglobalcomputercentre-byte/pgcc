@@ -41,9 +41,11 @@ router.post('/', applyLimiter, upload.single('passportPhoto'), async (req, res) 
 
     // The training mode must match the course's own mode, so online and
     // physical tracks can't be mixed even if someone bypasses the form.
+    // A course offered both ways accepts either; the applicant's choice is kept.
     const requestedMode = b.deliveryMode === 'physical' ? 'physical' : 'online';
-    if (course && (course.deliveryMode || 'online') !== requestedMode) {
-      return res.status(400).json({ error: `"${course.title}" is a ${course.deliveryMode || 'online'} course — please choose the matching training mode.` });
+    const courseMode = course?.deliveryMode || 'online';
+    if (course && courseMode !== 'both' && courseMode !== requestedMode) {
+      return res.status(400).json({ error: `"${course.title}" is a ${courseMode} course — please choose the matching training mode.` });
     }
 
     const courseCost = course ? parseInt(String(course.price).replace(/[^\d]/g, ''), 10) || 0 : 0;

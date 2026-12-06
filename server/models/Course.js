@@ -33,7 +33,8 @@ const moduleSchema = new mongoose.Schema({
 const courseSchema = new mongoose.Schema({
   title: { type: String, required: true },
   category: String,
-  deliveryMode: { type: String, enum: ['online', 'physical'], default: 'online' },
+  // 'both': taught online AND physically; each student picks one when applying.
+  deliveryMode: { type: String, enum: ['online', 'physical', 'both'], default: 'online' },
   level: { type: String, default: 'Beginner' },
   duration: String,
   price: String, // kept as a formatted string (e.g. "₦85,000") to match existing display code

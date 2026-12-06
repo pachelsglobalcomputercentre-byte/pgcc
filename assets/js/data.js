@@ -35,7 +35,7 @@ const PGCC_DATA = {
 
   faqs: [
     { q: "Do I need prior computer knowledge to enroll?", a: "No. Our beginner courses start from the absolute basics. Each course on the Courses page shows its level." },
-    { q: "Are classes physical, online, or both?", a: "Both. Some courses are taught at our Benin City campus and others online through the Student Portal. Each course on the Courses page shows which one it is." },
+    { q: "Are classes physical, online, or both?", a: "Both. Some courses are taught at our Benin City campus, some online through the Student Portal, and some both ways, so you choose online or physical when you apply. Each course on the Courses page shows its training mode." },
     { q: "How do I get my certificate?", a: "Finish every module, write your module exams and the final exam, then print your statement of result from the Student Portal. The school office will tell you about collecting your certificate." },
     { q: "Can I pay in installments?", a: "Yes, most courses support a two-installment payment plan. Speak with admissions during your application for details." },
     { q: "What is the AI Learning Assistant?", a: "It's a built-in study helper available to every student, answering questions about your lessons and giving extra practice, any time of day." }

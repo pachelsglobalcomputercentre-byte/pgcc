@@ -54,7 +54,11 @@ router.get('/analytics', requireAuth, requireRole('admin'), async (req, res) => 
   const enrollmentByDeliveryMode = { online: 0, physical: 0 };
   const courseToMode = {};
   courses.forEach(c => { courseToMode[c.title] = c.deliveryMode || 'online'; });
-  applications.forEach(a => { enrollmentByDeliveryMode[courseToMode[a.course] || 'online']++; });
+  // For a course offered both ways, count each student under the mode they chose.
+  applications.forEach(a => {
+    const mode = courseToMode[a.course] === 'both' ? (a.deliveryMode === 'physical' ? 'physical' : 'online') : (courseToMode[a.course] || 'online');
+    enrollmentByDeliveryMode[mode]++;
+  });
 
   const revenueByMonth = {};
   payments.forEach(p => {

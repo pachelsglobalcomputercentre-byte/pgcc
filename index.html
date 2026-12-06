@@ -167,9 +167,15 @@
       <h2>Career tracks built for the real world</h2>
       <p>Every course is taught module by module, with a CBT exam for each module and a final exam at the end.</p>
     </div>
+    <div class="filter-bar" id="homeModeFilter" style="justify-content:center;margin-bottom:28px;">
+      <button type="button" class="chip active" data-home-mode="all">All Courses</button>
+      <button type="button" class="chip" data-home-mode="online"><i class="bi bi-laptop"></i> Online Training</button>
+      <button type="button" class="chip" data-home-mode="physical"><i class="bi bi-building"></i> Physical Training</button>
+      <button type="button" class="chip" data-home-mode="both"><i class="bi bi-laptop"></i><i class="bi bi-building"></i> Online &amp; Physical</button>
+    </div>
     <div class="grid grid-4 reveal-stagger" id="homeCoursesGrid"></div>
     <div class="text-center" style="margin-top:40px;">
-      <a href="courses.html" class="btn btn-primary">View All Courses <i class="bi bi-arrow-right"></i></a>
+      <a href="courses.html" class="btn btn-primary" id="homeAllCoursesBtn">View All Courses <i class="bi bi-arrow-right"></i></a>
     </div>
   </div>
 </section>
@@ -410,8 +416,21 @@
   document.addEventListener('DOMContentLoaded', async () => {
     // Only the school's real published courses — never a sample catalogue.
     const grid = document.querySelector('#homeCoursesGrid');
+    // Training mode chips: Online and Physical also list the courses offered both ways.
+    const modeNames = { online: 'online', physical: 'physical', both: 'online & physical' };
     PGCC_SITE.courses(grid).then(courses => {
-      if (courses) grid.innerHTML = courses.slice(0, 4).map(c => PGCC_SITE.courseCard(c)).join('');
+      if (!courses) return;
+      const chips = document.querySelectorAll('[data-home-mode]');
+      const show = mode => {
+        chips.forEach(c => c.classList.toggle('active', c.dataset.homeMode === mode));
+        const list = courses.filter(c => PGCC_SITE.modeMatches(c.mode, mode));
+        grid.innerHTML = list.length
+          ? list.slice(0, 4).map(c => PGCC_SITE.courseCard(c)).join('')
+          : PGCC_SITE.note('bi-journal-bookmark', `No ${modeNames[mode]} courses right now`, 'Please check the other training modes.');
+        document.querySelector('#homeAllCoursesBtn').href = mode === 'all' ? 'courses.html' : `courses.html?mode=${mode}`;
+      };
+      chips.forEach(c => c.addEventListener('click', () => show(c.dataset.homeMode)));
+      show('all');
     });
 
     // Real comments from the portals; the samples only until the first one is posted.
