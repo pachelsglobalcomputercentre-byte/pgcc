@@ -7,6 +7,7 @@ const Attendance = require('../models/Attendance');
 const Notification = require('../models/Notification');
 const Exam = require('../models/Exam');
 const ExamAttempt = require('../models/ExamAttempt');
+const { shownCount, pickQuestionIds, attemptQuestions } = require('../utils/examQuestions');
 const QuizAttempt = require('../models/QuizAttempt');
 const Assignment = require('../models/Assignment');
 const AssignmentSubmission = require('../models/AssignmentSubmission');
@@ -423,13 +424,14 @@ async function gradeAttempt(attempt, exam, answers, { timeExpired = false, saved
   const late = !savedInTime && Date.now() > examDeadline(attempt, exam).getTime() + EXAM_GRACE_MS;
   const given = !late && Array.isArray(answers) ? answers : (Array.isArray(attempt.answers) ? attempt.answers : []);
   let correctCount = 0;
-  const review = exam.questions.map((q, i) => {
+  const shown = attemptQuestions(attempt, exam);
+  const review = shown.map((q, i) => {
     const selected = Number.isInteger(given[i]) ? given[i] : -1;
     const isCorrect = selected === q.correctIndex;
     if (isCorrect) correctCount++;
     return { questionText: q.questionText, options: q.options, selectedIndex: selected, correctIndex: q.correctIndex, isCorrect };
   });
-  const total = exam.questions.length;
+  const total = shown.length;
   attempt.answers = review.map(r => r.selectedIndex);
   attempt.correctCount = correctCount;
   attempt.totalQuestions = total;
@@ -458,7 +460,7 @@ router.get('/exams', requireAuth, requireRole('student'), async (req, res) => {
     return {
       _id: e._id, title: e.title, course: e.course, durationMinutes: e.durationMinutes,
       kind: e.kind || 'module', moduleTitle: idx !== undefined ? `Module ${idx + 1}: ${course.modules[idx].title}` : '',
-      questionCount: e.questions.length, requiredModulesCompleted: e.requiredModulesCompleted || 0,
+      questionCount: shownCount(e), requiredModulesCompleted: e.requiredModulesCompleted || 0,
       locked: !done && locked, lockedReason: done ? '' : reason,
       inProgress: !!open && !done,
       attempted: !!done, score: done ? done.score : null,
@@ -486,8 +488,10 @@ router.get('/exams/:id/start', requireAuth, requireRole('student'), async (req, 
   if (!attempt) {
     const { locked, reason } = examUnlock(exam, ctx.course, ctx.prog);
     if (locked) return res.status(403).json({ error: `${reason} — then this exam opens.` });
-    attempt = await ExamAttempt.create({ examId: exam._id, userId: req.user.uid, applicationId: ctx.app._id, startedAt: new Date() });
+    // This student's own paper: questions picked at random from the bank, shuffled.
+    attempt = await ExamAttempt.create({ examId: exam._id, userId: req.user.uid, applicationId: ctx.app._id, startedAt: new Date(), questionIds: pickQuestionIds(exam) });
   }
+  const shown = attemptQuestions(attempt, exam);
 
   res.json({
     attemptId: attempt._id,
@@ -496,8 +500,8 @@ router.get('/exams/:id/start', requireAuth, requireRole('student'), async (req, 
     durationMinutes: exam.durationMinutes,
     secondsLeft: Math.max(0, Math.floor((examDeadline(attempt, exam).getTime() - Date.now()) / 1000)),
     resumed: Date.now() - new Date(attempt.startedAt).getTime() > 5000,
-    answers: exam.questions.map((_, i) => (Number.isInteger(attempt.answers?.[i]) && attempt.answers[i] >= 0 ? attempt.answers[i] : null)),
-    questions: exam.questions.map(q => ({ _id: q._id, questionText: q.questionText, options: q.options, imageUrl: q.imageUrl }))
+    answers: shown.map((_, i) => (Number.isInteger(attempt.answers?.[i]) && attempt.answers[i] >= 0 ? attempt.answers[i] : null)),
+    questions: shown.map(q => ({ _id: q._id, questionText: q.questionText, options: q.options, imageUrl: q.imageUrl }))
   });
 });
 
@@ -511,7 +515,7 @@ router.post('/exams/:id/progress', requireAuth, requireRole('student'), async (r
   if (attempt.submittedAt) return res.status(403).json({ error: 'This exam was already submitted.' });
   if (Date.now() > examDeadline(attempt, exam).getTime() + EXAM_GRACE_MS) return res.status(403).json({ error: 'Time is up for this exam.' });
   if (!Array.isArray(answers)) return res.status(400).json({ error: 'answers must be a list.' });
-  attempt.answers = exam.questions.map((_, i) => (Number.isInteger(answers[i]) && answers[i] >= 0 && answers[i] <= 3 ? answers[i] : -1));
+  attempt.answers = attemptQuestions(attempt, exam).map((_, i) => (Number.isInteger(answers[i]) && answers[i] >= 0 && answers[i] <= 3 ? answers[i] : -1));
   await attempt.save();
   res.json({ saved: true });
 });
@@ -532,7 +536,7 @@ router.get('/exams/:id/attempt', requireAuth, requireRole('student'), async (req
   const attempt = await ExamAttempt.findOne({ examId: exam._id, userId: req.user.uid, submittedAt: { $ne: null } });
   if (!attempt) return res.status(404).json({ error: 'No attempt found.' });
 
-  const review = exam.questions.map((q, i) => ({
+  const review = attemptQuestions(attempt, exam).map((q, i) => ({
     questionText: q.questionText, options: q.options,
     selectedIndex: attempt.answers[i] !== undefined ? attempt.answers[i] : -1,
     correctIndex: q.correctIndex,

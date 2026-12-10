@@ -4,6 +4,7 @@ const Course = require('../models/Course');
 const ExamAttempt = require('../models/ExamAttempt');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { assignedCourseTitles, canManageCourse, editorStamp } = require('../utils/staff');
+const { QUESTIONS_SHOWN, shownCount } = require('../utils/examQuestions');
 
 const router = express.Router();
 const staff = [requireAuth, requireRole(['admin', 'instructor'])];
@@ -18,9 +19,10 @@ function validQuestions(questions) {
     Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === 'string' && o.trim()) &&
     Number.isInteger(Number(q.correctIndex)) && Number(q.correctIndex) >= 0 && Number(q.correctIndex) <= 3);
 }
-/* Each module has one exam of exactly this many questions; each course has
-   one final exam (any number of questions). */
-const MODULE_EXAM_QUESTIONS = 20;
+/* Each module has one exam with a bank of at least this many questions; each
+   course has one final exam (any number). Banks can be as big as staff like:
+   every student gets QUESTIONS_SHOWN of them, picked at random. */
+const MODULE_EXAM_QUESTIONS = QUESTIONS_SHOWN;
 
 /** Checks exam type + module, and sends the error. Returns { kind, moduleId } or null. */
 async function checkKind(req, res, { kind, moduleId, course, questions, selfId }) {
@@ -38,7 +40,7 @@ async function checkKind(req, res, { kind, moduleId, course, questions, selfId }
   if (idx === -1) { res.status(400).json({ error: 'Choose which module this exam is for.' }); return null; }
   const clash = await Exam.findOne({ ...others, kind: { $ne: 'final' }, moduleId }).select('title');
   if (clash) { res.status(409).json({ error: `Module ${idx + 1} already has an exam ("${clash.title}"). Each module has one exam — edit that one instead.` }); return null; }
-  if (questions.length !== MODULE_EXAM_QUESTIONS) { res.status(400).json({ error: `A module exam needs exactly ${MODULE_EXAM_QUESTIONS} questions — this one has ${questions.length}.` }); return null; }
+  if (questions.length < MODULE_EXAM_QUESTIONS) { res.status(400).json({ error: `A module exam needs at least ${MODULE_EXAM_QUESTIONS} questions — this one has ${questions.length}. Each student gets ${QUESTIONS_SHOWN} of them, picked at random.` }); return null; }
   return { kind, moduleId };
 }
 
@@ -76,7 +78,7 @@ router.get('/', staff, async (req, res) => {
     _id: e._id, title: e.title, course: e.course, durationMinutes: e.durationMinutes,
     kind: e.kind || 'module', moduleId: e.moduleId || '', moduleLabel: moduleLabel(e),
     requiredModulesCompleted: e.requiredModulesCompleted || 0,
-    questionCount: e.questions.length, updatedAt: e.updatedAt,
+    questionCount: e.questions.length, shownCount: shownCount(e), updatedAt: e.updatedAt,
     status: e.status || 'published', lastEditedBy: e.lastEditedBy,
     attempts: byId[String(e._id)]?.n || 0, averageScore: byId[String(e._id)] ? Math.round(byId[String(e._id)].avg) : null
   })));
@@ -144,7 +146,21 @@ router.put('/:id', staff, async (req, res) => {
   if (course) exam.course = course;
   if (durationMinutes) exam.durationMinutes = Number(durationMinutes) || exam.durationMinutes;
   exam.kind = type.kind; exam.moduleId = type.moduleId;
-  if (questions !== undefined) exam.questions = cleanQuestions(questions);
+  if (questions !== undefined) {
+    // Keep each question's id (students' papers point at them): unchanged
+    // banks stay as they are, and edited questions that come back with their
+    // id keep it. Only new questions get new ids.
+    const same = JSON.stringify(cleanQuestions(questions)) === JSON.stringify(cleanQuestions(exam.questions.map(q => q.toObject())));
+    if (!same) {
+      const known = new Set(exam.questions.map(q => String(q._id)));
+      exam.questions = cleanQuestions(questions).map((q, i) => {
+        const id = String(questions[i]._id || '');
+        if (!known.has(id)) return q;
+        known.delete(id); // each id once, even if a question was copied
+        return { ...q, _id: id };
+      });
+    }
+  }
   exam.lastEditedBy = editorStamp(req.user);
   if (req.user.role !== 'admin') exam.status = 'draft'; // waits for admin approval
   await exam.save();

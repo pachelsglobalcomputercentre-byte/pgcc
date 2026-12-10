@@ -1494,7 +1494,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentExamId = null;
   let currentQuestions = [];
 
-  const MODULE_EXAM_QUESTIONS = 20; // must match the server
+  const MODULE_EXAM_QUESTIONS = 20; // must match the server: a module exam's bank needs at least this many
+  const QUESTIONS_SHOWN = 20;       // each student gets this many, picked at random (server/utils/examQuestions.js)
+  /** "Each student gets 20 of 35, picked at random" — or all of them when the bank is small. */
+  const bankNote = n => !n ? '' : n > QUESTIONS_SHOWN
+    ? `Each student gets ${QUESTIONS_SHOWN} of these ${n}, picked at random and shuffled.`
+    : `Each student gets all ${n}, in a shuffled order. Add more and each student gets a different ${QUESTIONS_SHOWN}.`;
   function examTypeCell(e) {
     if (e.kind === 'final') return '<span class="pill pill-sky" style="font-size:11px;"><i class="bi bi-trophy"></i> Final exam</span><br><span class="muted" style="font-size:11.5px;">After all modules</span>';
     if (e.moduleLabel) return `<span class="pill pill-outline" style="font-size:11px;">Module exam</span><br><span class="muted" style="font-size:11.5px;">After ${escHtml(e.moduleLabel)}</span>`;
@@ -1525,7 +1530,7 @@ document.addEventListener('DOMContentLoaded', () => {
       body.innerHTML = Object.entries(groups).map(([course, list]) => `
         <tr class="group-header-row"><td colspan="6" style="background:var(--paper-2);padding:12px 16px;"><b style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.04em;color:var(--green-700);"><i class="bi bi-collection"></i> ${escHtml(course)}</b> <span class="muted" style="font-size:12px;">${examCoverage(course, list)}</span></td></tr>
         ${list.map(e => `
-        <tr><td><b>${escHtml(e.title)}</b><br>${e.status === 'draft' ? `<span class="pill pill-amber" style="font-size:10.5px;">Awaiting approval${e.lastEditedBy?.name ? ' · by ' + escHtml(e.lastEditedBy.name) : ''}</span>` : '<span class="pill pill-green" style="font-size:10.5px;">Live</span>'}</td><td>${escHtml(e.course)}</td><td>${e.durationMinutes} min</td><td>${e.questionCount}</td>
+        <tr><td><b>${escHtml(e.title)}</b><br>${e.status === 'draft' ? `<span class="pill pill-amber" style="font-size:10.5px;">Awaiting approval${e.lastEditedBy?.name ? ' · by ' + escHtml(e.lastEditedBy.name) : ''}</span>` : '<span class="pill pill-green" style="font-size:10.5px;">Live</span>'}</td><td>${escHtml(e.course)}</td><td>${e.durationMinutes} min</td><td>${e.questionCount}${e.questionCount > QUESTIONS_SHOWN ? `<br><span class="muted" style="font-size:11.5px;">${QUESTIONS_SHOWN} per student</span>` : ''}</td>
         <td>${examTypeCell(e)}</td>
         <td class="row-actions">${e.status === 'draft' ? `<button class="btn btn-primary btn-sm" data-approve-exam="${e._id}" title="Make this exam visible to students"><i class="bi bi-check2-circle"></i> Approve</button>` : ''}<button class="icon-btn" data-edit-exam="${e._id}" title="Review / edit"><i class="bi bi-pencil"></i></button><button class="icon-btn" data-delete-exam="${e._id}"><i class="bi bi-trash3"></i></button></td></tr>`).join('')}`).join('');
       body.querySelectorAll('[data-approve-exam]').forEach(btn => btn.addEventListener('click', async () => {
@@ -1682,8 +1687,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const isModuleExam = document.querySelector('#examKindInput')?.value !== 'final';
     const target = document.querySelector('#questionTarget');
     if (target) {
-      const n = currentQuestions.length, ok = n === MODULE_EXAM_QUESTIONS;
-      target.innerHTML = isModuleExam ? ` of ${MODULE_EXAM_QUESTIONS} <span class="pill ${ok ? 'pill-green' : 'pill-amber'}" style="font-size:11px;vertical-align:middle;">${ok ? 'Ready' : n < MODULE_EXAM_QUESTIONS ? `${MODULE_EXAM_QUESTIONS - n} more needed` : `${n - MODULE_EXAM_QUESTIONS} too many`}</span>` : '';
+      const n = currentQuestions.length, ok = !isModuleExam || n >= MODULE_EXAM_QUESTIONS;
+      target.innerHTML = (isModuleExam ? ` <span class="pill ${ok ? 'pill-green' : 'pill-amber'}" style="font-size:11px;vertical-align:middle;">${ok ? 'Ready' : `${MODULE_EXAM_QUESTIONS - n} more needed`}</span>` : '')
+        + (n ? `<span class="muted" style="display:block;font-size:12.5px;font-weight:400;margin-top:2px;">${bankNote(n)}</span>` : '');
     }
     const host = document.querySelector('#questionBankList');
     if (!currentQuestions.length) {
@@ -1729,7 +1735,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!title || !course) { msg.textContent = 'Title and course are required.'; msg.style.display = 'block'; return; }
     if (kind !== 'final' && !moduleId) { msg.textContent = 'Choose which module this exam is for.'; msg.style.display = 'block'; return; }
-    if (kind !== 'final' && currentQuestions.length !== MODULE_EXAM_QUESTIONS) { msg.textContent = `A module exam needs exactly ${MODULE_EXAM_QUESTIONS} questions — this one has ${currentQuestions.length}.`; msg.style.display = 'block'; return; }
+    if (kind !== 'final' && currentQuestions.length < MODULE_EXAM_QUESTIONS) { msg.textContent = `A module exam needs at least ${MODULE_EXAM_QUESTIONS} questions — this one has ${currentQuestions.length}.`; msg.style.display = 'block'; return; }
     if (!currentQuestions.length) { msg.textContent = 'Add at least one question first.'; msg.style.display = 'block'; return; }
     const invalid = currentQuestions.some(q => !q.questionText || q.options.some(o => !o));
     if (invalid) { msg.textContent = 'Every question needs text and all 4 options filled in.'; msg.style.display = 'block'; return; }

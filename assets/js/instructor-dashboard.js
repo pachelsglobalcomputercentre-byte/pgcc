@@ -436,7 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr>
         <td><b>${esc(e.title)}</b><br><span class="muted" style="font-size:11.5px;">${e.durationMinutes} min · ${e.kind === 'final' ? '<i class="bi bi-trophy"></i> Final exam (after all modules)' : e.moduleLabel ? 'Exam for ' + esc(e.moduleLabel) : 'No module set — edit to choose one'}</span></td>
         <td>${esc(e.course)}</td>
-        <td>${e.questionCount}</td>
+        <td>${e.questionCount}${e.questionCount > 20 ? '<br><span class="muted" style="font-size:11.5px;">20 per student</span>' : ''}</td>
         <td>${e.attempts}${e.averageScore !== null ? ` · avg ${e.averageScore}%` : ''}</td>
         <td>${e.status === 'draft' ? '<span class="pill pill-amber" title="Waiting for the admin to approve">Awaiting approval</span>' : '<span class="pill pill-green">Live</span>'}</td>
         <td class="row-actions">
@@ -459,7 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function questionHTML(q = { questionText: '', options: ['', '', '', ''], correctIndex: 0 }, i = 0) {
     const name = `correct_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     return `
-      <div class="t-q">
+      <div class="t-q" data-qid="${esc(q._id || '')}" data-img="${esc(q.imageUrl || '')}">
         <div class="flex justify-between items-center" style="margin-bottom:8px;"><b class="q-no">Question ${i + 1}</b><button type="button" class="icon-btn q-remove" title="Remove question"><i class="bi bi-trash3"></i></button></div>
         <div class="form-field" style="margin-bottom:10px;"><textarea class="form-control q-text" style="min-height:60px;" placeholder="Question text">${esc(q.questionText)}</textarea></div>
         ${LETTERS.map((L, oi) => `
@@ -473,9 +473,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function renumberQuestions() {
     $$('#tExamQuestions .t-q').forEach((el, i) => { el.querySelector('.q-no').textContent = `Question ${i + 1}`; });
     const n = $$('#tExamQuestions .t-q').length, isModule = $('#tExamKind').value !== 'final';
-    $('#tExamCount').innerHTML = isModule
-      ? `${n} of ${MODULE_EXAM_QUESTIONS} <span class="pill ${n === MODULE_EXAM_QUESTIONS ? 'pill-green' : 'pill-amber'}" style="font-size:11px;">${n === MODULE_EXAM_QUESTIONS ? 'Ready' : n < MODULE_EXAM_QUESTIONS ? `${MODULE_EXAM_QUESTIONS - n} more needed` : `${n - MODULE_EXAM_QUESTIONS} too many`}</span>`
-      : `${n}`;
+    const note = !n ? '' : n > MODULE_EXAM_QUESTIONS
+      ? `Each student gets ${MODULE_EXAM_QUESTIONS} of these ${n}, picked at random and shuffled.`
+      : `Each student gets all ${n}, in a shuffled order. Add more and each student gets a different ${MODULE_EXAM_QUESTIONS}.`;
+    $('#tExamCount').innerHTML = (isModule
+      ? `${n} <span class="pill ${n >= MODULE_EXAM_QUESTIONS ? 'pill-green' : 'pill-amber'}" style="font-size:11px;">${n >= MODULE_EXAM_QUESTIONS ? 'Ready' : `${MODULE_EXAM_QUESTIONS - n} more needed`}</span>`
+      : `${n}`) + (note ? `<span class="muted" style="display:block;font-size:12.5px;font-weight:400;margin-top:2px;">${note}</span>` : '');
   }
   /* Modules of the chosen course; ones that already have an exam are marked. */
   function fillExamModules(selectedId = $('#tExamModule').value) {
@@ -507,7 +510,9 @@ document.addEventListener('DOMContentLoaded', () => {
     return $$('#tExamQuestions .t-q').map(el => ({
       questionText: el.querySelector('.q-text').value.trim(),
       options: [...el.querySelectorAll('.q-opt')].map(i => i.value.trim()),
-      correctIndex: Number(el.querySelector('.q-correct:checked')?.value ?? -1)
+      correctIndex: Number(el.querySelector('.q-correct:checked')?.value ?? -1),
+      // kept so saving doesn't change the question's id (students' papers point at it) or drop its picture
+      ...(el.dataset.qid ? { _id: el.dataset.qid } : {}), imageUrl: el.dataset.img || ''
     }));
   }
   async function openExamModal(id) {
@@ -566,7 +571,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (badQ >= 0) return showFormError(modal, `Question ${badQ + 1} needs its text, all four options, and the correct answer ticked.`);
     const kind = $('#tExamKind').value, moduleId = kind === 'final' ? '' : $('#tExamModule').value;
     if (kind !== 'final' && !moduleId) return showFormError(modal, 'Choose which module this exam is for.');
-    if (kind !== 'final' && questions.length !== MODULE_EXAM_QUESTIONS) return showFormError(modal, `A module exam needs exactly ${MODULE_EXAM_QUESTIONS} questions — this one has ${questions.length}.`);
+    if (kind !== 'final' && questions.length < MODULE_EXAM_QUESTIONS) return showFormError(modal, `A module exam needs at least ${MODULE_EXAM_QUESTIONS} questions — this one has ${questions.length}.`);
     const body = JSON.stringify({ title, course: $('#tExamCourse').value, durationMinutes: Number($('#tExamDuration').value) || 30, kind, moduleId, questions });
     try {
       await busy($('#tExamSave'), async () => {

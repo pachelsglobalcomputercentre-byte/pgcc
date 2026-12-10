@@ -461,7 +461,7 @@
       <!-- ============ MANAGE EXAMS ============ -->
       <section class="dash-section" id="manage-exams">
         <div class="dash-head">
-          <div><h1>Exams</h1><p class="muted">Each module has one exam of 20 questions; each course has one final exam that opens when every module is finished.</p></div>
+          <div><h1>Exams</h1><p class="muted">Each module has one exam; each course has one final exam that opens when every module is finished. Upload as many questions as you like: each student gets 20 of them, picked at random and shuffled.</p></div>
           <button class="btn btn-primary btn-sm" id="addExamBtn"><i class="bi bi-plus-lg"></i> Create Exam</button>
         </div>
         <div class="panel">
@@ -490,8 +490,8 @@
           <div class="form-row">
             <div class="form-field"><label>Exam Type *</label>
               <select class="form-control" id="examKindInput">
-                <option value="module">Module exam — 20 questions, opens when its module is finished</option>
-                <option value="final">Final exam — opens when every module is finished</option>
+                <option value="module">Module exam — at least 20 questions, opens when its module is finished</option>
+                <option value="final">Final exam — any number of questions, opens when every module is finished</option>
               </select>
             </div>
             <div class="form-field" id="examModuleField"><label>Module *</label><select class="form-control" id="examModuleInput"></select><p class="hint" id="examModuleHint"></p></div>

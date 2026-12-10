@@ -1,6 +1,7 @@
 const QuizAttempt = require('../models/QuizAttempt');
 const Exam = require('../models/Exam');
 const ExamAttempt = require('../models/ExamAttempt');
+const { shownCount } = require('./examQuestions');
 
 /* Shared by the student portal and the tutor portal, so both always show
    the same progress numbers. */
@@ -107,7 +108,7 @@ async function computeGradeBreakdown(course, app, userId) {
     return {
       examId: String(e._id), title: e.title,
       moduleTitle: idx !== undefined ? `Module ${idx + 1}: ${course.modules[idx].title}` : '',
-      taken: !!at, correct: at ? at.correctCount : null, total: at ? at.totalQuestions : e.questions.length,
+      taken: !!at, correct: at ? at.correctCount : null, total: at ? at.totalQuestions : shownCount(e),
       percent: at ? at.score : null,
       points: at ? round1(((at.totalQuestions ? at.correctCount / at.totalQuestions : 0)) * max) : 0,
       maxPoints: round1(max), submittedAt: at?.submittedAt || null
