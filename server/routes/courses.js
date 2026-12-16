@@ -17,6 +17,22 @@ function cleanVideoUrl(url) {
   return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : null;
 }
 
+/* Practice editor fields of a lesson form. Code is kept exactly as typed:
+   it is only ever shown in a text box and run in the student's sandboxed
+   practice frame, never inside the site's own pages. */
+const PRACTICE_LIMIT = 50 * 1024; // per box
+function practiceFrom(b, current = {}) {
+  if (b.practiceEnabled === undefined) return null; // form without practice fields: leave as is
+  const pick = (k, v) => (v === undefined ? (current[k] || '') : String(v));
+  const p = {
+    enabled: b.practiceEnabled === 'true' || b.practiceEnabled === true,
+    instructions: pick('instructions', b.practiceInstructions).trim(),
+    html: pick('html', b.practiceHtml), css: pick('css', b.practiceCss), js: pick('js', b.practiceJs)
+  };
+  if (['instructions', 'html', 'css', 'js'].some(k => p[k].length > PRACTICE_LIMIT)) return { error: 'Practice starter code is too long (50 KB per box at most).' };
+  return p;
+}
+
 const router = express.Router();
 
 /* ---------- Public: only PUBLISHED courses (marketing site + admission form) ---------- */
@@ -67,6 +83,7 @@ router.post('/', requireAuth, requireRole('admin'), upload.single('image'), asyn
   const course = await Course.create({
     title: b.title, category: b.category, level: b.level, duration: b.duration,
     price: b.price, description: b.description, deliveryMode: courseMode(b.deliveryMode),
+    codingCourse: b.codingCourse === 'true',
     image: req.file ? req.file.url : (b.image || ''),
     status: 'draft', lastEditedBy: editorStamp(req.user)
   });
@@ -80,6 +97,7 @@ router.put('/:id', requireAuth, requireRole('admin'), upload.single('image'), as
     price: b.price, description: b.description, status: 'draft', lastEditedBy: editorStamp(req.user)
   };
   if (b.deliveryMode) update.deliveryMode = courseMode(b.deliveryMode);
+  if (b.codingCourse !== undefined) update.codingCourse = b.codingCourse === 'true';
   if (b.weightModules !== undefined || b.weightModuleExams !== undefined || b.weightFinalExam !== undefined) {
     const w = { modules: Number(b.weightModules), moduleExams: Number(b.weightModuleExams), finalExam: Number(b.weightFinalExam) };
     if (Object.values(w).some(v => !Number.isFinite(v) || v < 0 || v > 100)) return res.status(400).json({ error: 'Each grade weight must be a number from 0 to 100.' });
@@ -245,7 +263,10 @@ router.post('/:id/modules/:moduleId/lessons', requireAuth, requireCourseStaff, l
   const b = req.body;
   const videoUrl = cleanVideoUrl(b.videoUrl);
   if (videoUrl === null) return res.status(400).json({ error: 'The video link must be a full https:// address (e.g. https://www.youtube.com/embed/...).' });
+  const practice = practiceFrom(b);
+  if (practice?.error) return res.status(400).json({ error: practice.error });
   mod.lessons.push({
+    ...(practice ? { practice } : {}),
     title: b.title || 'Untitled Lesson',
     order: mod.lessons.length,
     contentType: b.contentType || 'text',
@@ -271,6 +292,9 @@ router.put('/:id/modules/:moduleId/lessons/:lessonId', requireAuth, requireCours
   if (b.title) lesson.title = b.title;
   if (b.contentType) lesson.contentType = b.contentType;
   if (b.richTextHtml !== undefined) lesson.richTextHtml = cleanLessonText(b.richTextHtml);
+  const practice = practiceFrom(b, lesson.practice || {});
+  if (practice?.error) return res.status(400).json({ error: practice.error });
+  if (practice) lesson.practice = practice;
   if (b.videoUrl !== undefined) {
     const v = cleanVideoUrl(b.videoUrl);
     if (v === null) return res.status(400).json({ error: 'The video link must be a full https:// address (e.g. https://www.youtube.com/embed/...).' });

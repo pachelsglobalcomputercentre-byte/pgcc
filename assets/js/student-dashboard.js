@@ -240,7 +240,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <button type="button" class="les-row ${l.completed ? 'done' : ''}" data-lesson-cat="${l.contentType}" ${m.locked ? 'disabled' : `data-open-lesson="${l._id}"`}>
               <span class="les-no">${li + 1}</span>
               <span class="les-ic"><i class="bi bi-${m.locked ? 'lock' : iconForType(l.contentType)}"></i></span>
-              <span class="les-text"><b>${escL(l.title)}</b><small>${typeLabel(l.contentType)}${l.completed ? ' · Watched' : ''}</small></span>
+              <span class="les-text"><b>${escL(l.title)}</b><small>${typeLabel(l.contentType)}${l.practice ? ' · <i class="bi bi-code-slash"></i> Practice' : ''}${l.completed ? ' · Watched' : ''}</small></span>
               <span class="les-state">${m.locked ? '' : l.completed ? '<i class="bi bi-check2-circle"></i><span class="lbl">Watched</span>' : '<i class="bi bi-play-circle"></i><span class="lbl">Open</span>'}</span>
             </button>`).join('')}
           ${m.quizRequired ? quizRowHTML(m) : ''}
@@ -308,6 +308,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   const zoomLevelBtn = document.querySelector('#lrZoomLevel');
   const fitBtn = document.querySelector('#lrZoomFit');
   let currentLessonId = null;
+  let practice = null; // the open practice editor (coding courses), if any
+  const practiceBtn = document.querySelector('#lrPracticeBtn');
+  function closePractice() {
+    if (!practice) return;
+    practice.destroy();
+    practice = null;
+    readerBody.classList.remove('lr-practice-body');
+  }
+  // The practice editor: the student's own code for this lesson, saved for them.
+  function openPractice(lesson) {
+    readerBody.classList.add('lr-practice-body');
+    const who = PGCC_UI.user?._id || PGCC_UI.user?.id || PGCC_UI.user?.email || 'student';
+    const path = `/student/practice/${lesson._id}`;
+    practice = PGCC_PRACTICE.mount(readerBody, {
+      starter: lesson.practice,
+      storageKey: `pgcc_practice_${who}_${lesson._id}`,
+      load: () => PGCC_AUTH.apiFetch(path),
+      save: code => PGCC_AUTH.apiFetch(path, { method: 'PUT', body: JSON.stringify(code) }),
+      reset: () => PGCC_AUTH.apiFetch(path, { method: 'DELETE' })
+    });
+  }
+  practiceBtn?.addEventListener('click', () => {
+    if (currentLessonId) openRealLesson(currentLessonId, { practice: !practice });
+  });
 
   function updateWatchedButton(lesson) {
     const btn = document.querySelector('#markWatchedBtn');
@@ -326,11 +350,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelector('#lrPos').textContent = i >= 0 ? `${i + 1} / ${list.length}` : '';
   }
 
-  function openRealLesson(lessonId) {
+  function openRealLesson(lessonId, { practice: showPractice = false } = {}) {
     const found = findLessonById(lessonId);
     if (!found) return;
     const { lesson, module, moduleIndex } = found;
+    closePractice(); // saves the student's code first
     currentLessonId = lessonId;
+    // Coding courses: lessons with a practice editor get a Practice / Lesson switch.
+    if (practiceBtn) {
+      practiceBtn.hidden = !lesson.practice;
+      practiceBtn.classList.toggle('on', !!(showPractice && lesson.practice));
+      practiceBtn.innerHTML = showPractice && lesson.practice
+        ? '<i class="bi bi-journal-text"></i> <span>Back to lesson</span>'
+        : '<i class="bi bi-code-slash"></i> <span>Practice</span>';
+      practiceBtn.title = showPractice ? 'Back to the lesson' : 'Open the practice code editor';
+    }
     document.querySelector('#lessonModalTitle').textContent = lesson.title;
     document.querySelector('#lessonModalModule').textContent = `Module ${moduleIndex + 1} · ${module.title}`;
     updateWatchedButton(lesson);
@@ -341,7 +375,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     readerBody.scrollTop = 0;
     zoomBar.hidden = true;
 
-    if (lesson.protectedDoc) {
+    if (showPractice && lesson.practice) {
+      openPractice(lesson);
+    } else if (lesson.protectedDoc) {
       // Word lesson: full-screen pages with the original formatting; the
       // student never gets the file itself.
       readerBody.classList.add('lr-doc');
@@ -399,6 +435,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (reader) {
     new MutationObserver(() => {
       if (!reader.classList.contains('open')) {
+        closePractice();
         PGCC_PROTECTED_DOC.close();
         readerBody.innerHTML = '';
         document.body.classList.remove('lr-open');

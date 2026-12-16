@@ -46,6 +46,7 @@ function stripPrivateCourseContent(courseObj) {
       delete l.fileName;
       delete l.videoUrl;
       delete l.richTextHtml;
+      delete l.practice;
     });
   });
   return courseObj;

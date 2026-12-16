@@ -7,6 +7,7 @@ const Attendance = require('../models/Attendance');
 const Notification = require('../models/Notification');
 const Exam = require('../models/Exam');
 const ExamAttempt = require('../models/ExamAttempt');
+const PracticeWork = require('../models/PracticeWork');
 const { shownCount, pickQuestionIds, attemptQuestions } = require('../utils/examQuestions');
 const QuizAttempt = require('../models/QuizAttempt');
 const Assignment = require('../models/Assignment');
@@ -120,8 +121,10 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
         delete l.fileUrl;
         delete l.fileName;
       }
+      // The practice editor shows only in coding courses, on lessons that have it.
+      if (!course.codingCourse || !l.practice?.enabled) delete l.practice;
       // Content of locked modules isn't sent until the module unlocks.
-      if (m.locked) { delete l.fileUrl; delete l.videoUrl; delete l.richTextHtml; }
+      if (m.locked) { delete l.fileUrl; delete l.videoUrl; delete l.richTextHtml; delete l.practice; }
     });
     if (m.quiz) { delete m.quiz.questionPool; } // never leak correct answers or full pool
     const tries = attemptsByModule[String(m._id)] || [];
@@ -215,6 +218,52 @@ router.post('/lessons/:lessonId/complete', requireAuth, requireRole('student'), 
   await app.save();
 
   res.json({ completed: !already, completedLessonIds: app.completedLessonIds });
+});
+
+/* ---------- Practice editor (coding courses) ----------
+   Each student's own code for a lesson's practice editor, so they can come
+   back to it. Only for lessons with practice turned on, in an unlocked module
+   of the student's published coding course. */
+const PRACTICE_MAX = 50 * 1024; // per box
+
+/** The practice lesson this student may use right now, or sends the error. */
+async function practiceLesson(req, res) {
+  const user = await User.findById(req.user.uid);
+  const app = user && await Application.findById(user.applicationId);
+  if (!app) { res.status(404).json({ error: 'No enrollment found.' }); return null; }
+  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const mod = course?.modules.find(m => m.lessons.some(l => String(l._id) === req.params.lessonId));
+  const lesson = mod?.lessons.find(l => String(l._id) === req.params.lessonId);
+  if (!course?.codingCourse || !lesson?.practice?.enabled) { res.status(404).json({ error: 'This lesson has no practice editor.' }); return null; }
+  const { moduleStates } = await computeModuleProgress(course, app);
+  if (moduleStates.find(s => s.moduleId === String(mod._id))?.locked) { res.status(403).json({ error: 'This module is still locked.' }); return null; }
+  return lesson;
+}
+
+router.get('/practice/:lessonId', requireAuth, requireRole('student'), async (req, res) => {
+  if (!(await practiceLesson(req, res))) return;
+  const work = await PracticeWork.findOne({ userId: req.user.uid, lessonId: req.params.lessonId });
+  res.json(work ? { html: work.html, css: work.css, js: work.js, updatedAt: work.updatedAt } : null);
+});
+
+router.put('/practice/:lessonId', requireAuth, requireRole('student'), async (req, res) => {
+  if (!(await practiceLesson(req, res))) return;
+  const b = req.body || {};
+  const code = { html: String(b.html ?? ''), css: String(b.css ?? ''), js: String(b.js ?? '') };
+  if (Object.values(code).some(v => v.length > PRACTICE_MAX)) return res.status(400).json({ error: 'That is too much code to save (50 KB per box at most).' });
+  const work = await PracticeWork.findOneAndUpdate(
+    { userId: req.user.uid, lessonId: req.params.lessonId },
+    { ...code, updatedAt: new Date() },
+    { new: true, upsert: true }
+  );
+  res.json({ saved: true, updatedAt: work.updatedAt });
+});
+
+/* DELETE — start again from the lesson's starter code. */
+router.delete('/practice/:lessonId', requireAuth, requireRole('student'), async (req, res) => {
+  if (!(await practiceLesson(req, res))) return;
+  await PracticeWork.deleteOne({ userId: req.user.uid, lessonId: req.params.lessonId });
+  res.json({ reset: true });
 });
 
 /* ---------- Module Quizzes ---------- */

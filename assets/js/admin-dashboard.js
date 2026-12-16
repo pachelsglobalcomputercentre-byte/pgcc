@@ -737,6 +737,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ['courseTitleInput', 'courseCategoryInput', 'courseDurationInput', 'coursePriceInput', 'courseDescriptionInput'].forEach(fid => document.querySelector(`#${fid}`).value = '');
       document.querySelector('#courseLevelInput').value = 'Beginner';
       document.querySelector('#courseDeliveryModeInput').value = 'online';
+      document.querySelector('#courseCodingInput').checked = false;
       document.querySelector('#courseModuleWeightInput').value = 40;
       document.querySelector('#courseExamWeightInput').value = 60;
       document.querySelector('#courseStatusBanner').style.display = 'none';
@@ -748,6 +749,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelector('#coursePriceInput').value = course.price || '';
       document.querySelector('#courseLevelInput').value = course.level || 'Beginner';
       document.querySelector('#courseDeliveryModeInput').value = course.deliveryMode || 'online';
+      document.querySelector('#courseCodingInput').checked = !!course.codingCourse;
       document.querySelector('#courseDescriptionInput').value = course.description || '';
       document.querySelector('#courseWeightModulesInput').value = course.gradeWeights?.modules ?? 30;
       document.querySelector('#courseWeightModuleExamsInput').value = course.gradeWeights?.moduleExams ?? 40;
@@ -787,6 +789,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fd.append('title', document.querySelector('#courseTitleInput').value);
     fd.append('category', document.querySelector('#courseCategoryInput').value);
     fd.append('deliveryMode', document.querySelector('#courseDeliveryModeInput').value);
+    fd.append('codingCourse', document.querySelector('#courseCodingInput').checked ? 'true' : 'false');
     fd.append('duration', document.querySelector('#courseDurationInput').value);
     fd.append('price', document.querySelector('#coursePriceInput').value);
     fd.append('level', document.querySelector('#courseLevelInput').value);
@@ -1072,6 +1075,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = false; btn.innerHTML = original;
   });
 
+  let lessonPractice = null; // practice editor fields of the lesson form (coding courses)
   function openLessonEditor(moduleId, lessonId) {
     currentLessonTarget = { moduleId, lessonId };
     const isNew = !lessonId;
@@ -1085,8 +1089,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!lessonQuill) lessonQuill = initRichEditor('#lessonQuillEditor');
     lessonQuill.root.innerHTML = '';
 
+    // Coding courses: practice editor fields (task + starter code).
+    const editingCourse = liveCourses.find(c => c._id === currentEditingCourseId);
+    if (!lessonPractice) lessonPractice = PGCC_PRACTICE.lessonFields(document.querySelector('#lessonPracticeHost'));
+    lessonPractice.show(!!editingCourse?.codingCourse);
+    lessonPractice.set({});
+
     if (!isNew) {
-      const course = liveCourses.find(c => c._id === currentEditingCourseId);
+      const course = editingCourse;
       const mod = course.modules.find(m => m._id === moduleId);
       const lesson = mod.lessons.find(l => l._id === lessonId);
       document.querySelector('#lessonTitleInput').value = lesson.title;
@@ -1094,6 +1104,7 @@ document.addEventListener('DOMContentLoaded', () => {
       toggleLessonTypeFields(lesson.contentType);
       if (lesson.contentType === 'text') lessonQuill.root.innerHTML = lesson.richTextHtml || '';
       if (lesson.contentType === 'video') document.querySelector('#lessonVideoInput').value = lesson.videoUrl || '';
+      lessonPractice.set(lesson.practice || {});
       if (lesson.fileName) document.querySelector('#lessonFileHint').textContent = `Current file: ${lesson.fileName}${lesson.processedAt ? ' — this lesson has been edited; uploading a new file replaces the edited version' : ''}`;
     }
     document.querySelector('#lessonEditorModal').classList.add('open');
@@ -1123,6 +1134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (type === 'video') fd.append('videoUrl', document.querySelector('#lessonVideoInput').value);
     const file = document.querySelector('#lessonFileInput').files[0];
     if (file) fd.append('file', file);
+    if (liveCourses.find(c => c._id === currentEditingCourseId)?.codingCourse) lessonPractice.appendTo(fd);
 
     const btn = document.querySelector('#saveLessonBtn');
     const original = btn.innerHTML;

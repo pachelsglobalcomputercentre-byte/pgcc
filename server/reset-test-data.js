@@ -20,6 +20,7 @@ const QuizAttempt = require('./models/QuizAttempt');
 const AssignmentSubmission = require('./models/AssignmentSubmission');
 const Notification = require('./models/Notification');
 const Attendance = require('./models/Attendance');
+const PracticeWork = require('./models/PracticeWork');
 
 async function reset() {
   await connectDB();
@@ -28,7 +29,7 @@ async function reset() {
   const answer = await new Promise(resolve => {
     rl.question(
       '\nThis will PERMANENTLY delete all students, instructors, applications,\n' +
-      'payments, exam/quiz attempts, assignment submissions, notifications, and attendance records.\n' +
+      'payments, exam/quiz attempts, assignment submissions, notifications, attendance records and practice code.\n' +
       'Your admin account, courses, exams, assignments, and announcements are kept.\n\n' +
       'Type CONFIRM to proceed: ', resolve
     );
@@ -49,7 +50,8 @@ async function reset() {
     QuizAttempt.deleteMany({}),
     AssignmentSubmission.deleteMany({}),
     Notification.deleteMany({}),
-    Attendance.deleteMany({})
+    Attendance.deleteMany({}),
+    PracticeWork.deleteMany({})
   ]);
 
   console.log('\n✓ Reset complete:');

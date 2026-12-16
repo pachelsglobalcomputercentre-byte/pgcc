@@ -253,6 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (type === 'text' && !lessonQuill) lessonQuill = initRichEditor('#tLessonQuill');
   }
   $('#tLessonType').addEventListener('change', e => toggleLessonFields(e.target.value));
+  let lessonPractice = null; // practice editor fields (coding courses)
   function openLessonModal(moduleId, lessonId) {
     lessonTarget = { moduleId, lessonId };
     const modal = $('#lessonModal');
@@ -266,6 +267,9 @@ document.addEventListener('DOMContentLoaded', () => {
     toggleLessonFields(type);
     if (lessonQuill) lessonQuill.root.innerHTML = lesson?.richTextHtml || '';
     $('#tLessonVideo').value = lesson?.videoUrl || '';
+    if (!lessonPractice) lessonPractice = PGCC_PRACTICE.lessonFields($('#tLessonPracticeHost'));
+    lessonPractice.show(!!currentCourse().codingCourse);
+    lessonPractice.set(lesson?.practice || {});
     $('#tLessonFileHint').textContent = lesson?.fileName ? `Current file: ${lesson.fileName}${lesson.processedAt ? ' — uploading a new file replaces the edited version' : ''}` : (type === 'doc' ? 'Students read it in their portal with the same fonts and images, and cannot download it.' : '');
     modal.classList.add('open');
   }
@@ -283,6 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (type === 'text') fd.append('richTextHtml', lessonQuill ? lessonQuill.root.innerHTML : '');
     if (type === 'video') fd.append('videoUrl', $('#tLessonVideo').value.trim());
     if (file) fd.append('file', file);
+    if (course.codingCourse) lessonPractice.appendTo(fd);
     try {
       await busy($('#tSaveLessonBtn'), async () => {
         const { moduleId, lessonId } = lessonTarget;

@@ -209,6 +209,10 @@
                 </select>
                 <p class="hint">Online &amp; Physical courses show under both modes; each student picks online or physical when applying.</p>
               </div>
+              <div class="form-field"><label>Coding course</label>
+                <label class="cp-check" style="margin-top:8px;"><input type="checkbox" id="courseCodingInput"> <span>Lessons can have a <b>practice code editor</b> (HTML, CSS, JavaScript) — for courses like Full Stack Development</span></label>
+                <p class="hint">Turn it on, then tick "Practice editor" on the lessons that need it. Other courses never show it.</p>
+              </div>
             </div>
             <div class="form-row">
               <div class="form-field"><label>Duration</label><input class="form-control" id="courseDurationInput" placeholder="e.g. 10 weeks"></div>
@@ -799,6 +803,7 @@ Correct Answer: A</pre>
     <div class="form-field" id="lessonTextWrap"><label>Content</label><div id="lessonQuillEditor"></div></div>
     <div class="form-field" id="lessonVideoWrap" style="display:none;"><label>YouTube Embed URL</label><input class="form-control" id="lessonVideoInput" placeholder="https://www.youtube.com/embed/..."></div>
     <div class="form-field" id="lessonFileWrap" style="display:none;"><label>Upload File</label><input type="file" class="form-control" id="lessonFileInput"><p class="hint" id="lessonFileHint"></p></div>
+    <div id="lessonPracticeHost" hidden></div>
     <button class="btn btn-primary btn-block" id="saveLessonBtn" style="margin-top:10px;"><i class="bi bi-check2-circle"></i> Save Lesson</button>
   </div>
 </div>
@@ -907,6 +912,7 @@ Correct Answer: A</pre>
 <script src="../assets/js/bulk-lessons.js"></script>
 <script src="../assets/js/chat.js"></script>
 <script src="../assets/js/share.js"></script>
+<script src="../assets/js/code-practice.js"></script>
 <script src="../assets/js/admin-dashboard.js"></script>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {

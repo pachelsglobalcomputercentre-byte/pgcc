@@ -8,7 +8,16 @@ const lessonSchema = new mongoose.Schema({
   videoUrl: { type: String, default: '' },      // YouTube embed link, for 'video' lessons
   fileUrl: { type: String, default: '' },       // Cloudinary URL (or /uploads path locally), for pdf/doc/zip/ppt lessons
   fileName: { type: String, default: '' },
-  processedAt: { type: Date, default: null }  // set when an admin has edited the processed Word pages (see LessonContent)
+  processedAt: { type: Date, default: null }, // set when an admin has edited the processed Word pages (see LessonContent)
+  // Coding courses only: a practice code editor under the lesson, with the
+  // task and starter code the student begins from (see PracticeWork).
+  practice: {
+    enabled: { type: Boolean, default: false },
+    instructions: { type: String, default: '' },
+    html: { type: String, default: '' },
+    css: { type: String, default: '' },
+    js: { type: String, default: '' }
+  }
 }, { _id: true });
 
 const quizQuestionSchema = new mongoose.Schema({
@@ -35,6 +44,9 @@ const courseSchema = new mongoose.Schema({
   category: String,
   // 'both': taught online AND physically; each student picks one when applying.
   deliveryMode: { type: String, enum: ['online', 'physical', 'both'], default: 'online' },
+  // Coding courses (e.g. Full Stack Development) can give lessons a practice
+  // code editor; other courses never show it.
+  codingCourse: { type: Boolean, default: false },
   level: { type: String, default: 'Beginner' },
   duration: String,
   price: String, // kept as a formatted string (e.g. "₦85,000") to match existing display code
