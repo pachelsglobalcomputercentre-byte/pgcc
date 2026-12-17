@@ -932,19 +932,5 @@ Correct Answer: A</pre>
 <script src="../assets/js/share.js"></script>
 <script src="../assets/js/code-practice.js"></script>
 <script src="../assets/js/admin-dashboard.js"></script>
-<script>
-  document.addEventListener('DOMContentLoaded', async () => {
-    let courses = PGCC_DATA.courses;
-    try {
-      const res = await fetch(`${API_BASE_URL}/courses`);
-      const live = await res.json();
-      if (Array.isArray(live) && live.length) courses = live;
-    } catch (err) {
-      console.warn('Could not load live courses, showing demo catalog instead:', err.message);
-    }
-    const sel = document.getElementById('addStudentCourseSelect');
-    if (sel) courses.forEach(c => sel.insertAdjacentHTML('beforeend', `<option>${c.title}</option>`));
-  });
-</script>
 </body>
 </html>

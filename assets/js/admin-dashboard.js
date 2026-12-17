@@ -706,7 +706,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!sel) return;
     const mode = document.querySelector('#addStudentDeliveryModeSelect')?.value || 'online';
     const previous = sel.value;
-    const all = liveCourses || [];
+    // Only live courses: a student put on a draft course would find nothing in their portal.
+    const all = (liveCourses || []).filter(c => c.status === 'published');
     const matching = all.filter(c => courseModeOf(c) === mode || courseModeOf(c) === 'both');
     sel.innerHTML = (matching.length ? matching : all).map(c => `<option>${c.title}</option>`).join('');
     if (matching.some(c => c.title === previous)) sel.value = previous;
@@ -738,8 +739,9 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelector('#courseLevelInput').value = 'Beginner';
       document.querySelector('#courseDeliveryModeInput').value = 'online';
       document.querySelector('#courseCodingInput').checked = false;
-      document.querySelector('#courseModuleWeightInput').value = 40;
-      document.querySelector('#courseExamWeightInput').value = 60;
+      document.querySelector('#courseWeightModulesInput').value = 30;
+      document.querySelector('#courseWeightModuleExamsInput').value = 40;
+      document.querySelector('#courseWeightFinalInput').value = 30;
       document.querySelector('#courseStatusBanner').style.display = 'none';
     } else {
       const course = liveCourses.find(c => c._id === id);
