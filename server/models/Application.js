@@ -37,6 +37,10 @@ const applicationSchema = new mongoose.Schema({
   passkey: String,
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
+  // The school's hidden test student: can switch to any course, never counted.
+  isTest: { type: Boolean, default: false },
+  testUnlockAll: { type: Boolean, default: true }, // test account: every module and exam open
+
   submittedAt: { type: Date, default: Date.now },
   approvedAt: Date,
   paidAt: Date

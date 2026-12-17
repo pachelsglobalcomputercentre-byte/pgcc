@@ -42,7 +42,7 @@ async function studentCourse(userId) {
 
 /** Students (approved/enrolled) in the given courses, or in every course when titles is null. */
 async function studentsOf(titles) {
-  const filter = { status: { $in: ['approved', 'enrolled'] }, userId: { $ne: null } };
+  const filter = { status: { $in: ['approved', 'enrolled'] }, userId: { $ne: null }, isTest: { $ne: true } };
   if (titles) filter.course = { $in: titles };
   const apps = await Application.find(filter).select('userId course');
   const students = await User.find({ _id: { $in: apps.map(a => a.userId) }, role: 'student' }).select('name profileImage');

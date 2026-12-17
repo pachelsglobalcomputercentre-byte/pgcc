@@ -14,6 +14,7 @@ const userSchema = new mongoose.Schema({
   suspendedAt: { type: Date, default: null }, // instructors only: Course titles they teach (set by admin)
   streakCount: { type: Number, default: 0 },
   lastActiveDate: { type: Date, default: null },
+  isTest: { type: Boolean, default: false }, // the school's hidden test student (see utils/testAccounts.js)
   createdAt: { type: Date, default: Date.now }
 });
 

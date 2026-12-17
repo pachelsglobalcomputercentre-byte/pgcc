@@ -15,7 +15,7 @@ const PASS_MARK = 50; // overall grade needed to count as a graduate
 async function computeOutcomes() {
   const year = new Date().getFullYear();
   const [apps, courses, finals] = await Promise.all([
-    Application.find({ status: 'enrolled' }),
+    Application.find({ status: 'enrolled', isTest: { $ne: true } }),
     Course.find(),
     Exam.find({ kind: 'final', status: { $ne: 'draft' } }).select('course')
   ]);

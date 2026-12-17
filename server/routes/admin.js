@@ -8,13 +8,14 @@ const Settings = require('../models/Settings');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { generatePasskey } = require('../utils/passkey');
 const upload = require('../middleware/upload');
+const { NOT_TEST, forgetTestIds } = require('../utils/testAccounts');
 
 const router = express.Router();
 
 /* GET /api/admin/stats — powers the Overview dashboard cards, all real data */
 router.get('/stats', requireAuth, requireRole('admin'), async (req, res) => {
   const [totalStudents, totalInstructors, pendingApplications, recentPayments, allPayments] = await Promise.all([
-    User.countDocuments({ role: 'student' }),
+    User.countDocuments({ role: 'student', ...NOT_TEST }),
     User.countDocuments({ role: 'instructor' }),
     Application.countDocuments({ status: 'pending' }),
     Payment.find().sort({ date: -1 }).limit(6),
@@ -30,10 +31,10 @@ router.get('/stats', requireAuth, requireRole('admin'), async (req, res) => {
    satisfaction) is intentionally left out rather than faked. */
 router.get('/analytics', requireAuth, requireRole('admin'), async (req, res) => {
   const [totalStudents, totalInstructors, totalCourses, applications, payments, courses] = await Promise.all([
-    User.countDocuments({ role: 'student' }),
+    User.countDocuments({ role: 'student', ...NOT_TEST }),
     User.countDocuments({ role: 'instructor' }),
     Course.countDocuments(),
-    Application.find({ status: { $in: ['approved', 'enrolled'] } }),
+    Application.find({ status: { $in: ['approved', 'enrolled'] }, ...NOT_TEST }),
     Payment.find(),
     Course.find().select('title category deliveryMode')
   ]);
@@ -81,7 +82,7 @@ router.get('/analytics', requireAuth, requireRole('admin'), async (req, res) => 
    payment history (cost/paid/balance) and enrollment timing. */
 router.get('/students', requireAuth, requireRole('admin'), async (req, res) => {
   const [students, payments, courses] = await Promise.all([
-    User.find({ role: 'student' }).populate('applicationId').sort({ createdAt: -1 }),
+    User.find({ role: 'student', ...NOT_TEST }).populate('applicationId').sort({ createdAt: -1 }),
     Payment.find(),
     Course.find().select('title duration category')
   ]);
@@ -275,6 +276,70 @@ router.post('/instructors', requireAuth, requireRole('admin'), async (req, res) 
   });
 
   res.status(201).json({ success: true, officialEmail: user.email, passkey: finalPasskey });
+});
+
+/* ---------- The school's test student account ----------
+   One student login the school uses to check courses as a student would.
+   It can switch to any course (live or draft) and is never counted or
+   listed as a student anywhere. The admin sets its password here. */
+const testView = async user => {
+  const app = user && await Application.findById(user.applicationId).select('course testUnlockAll');
+  return user ? { exists: true, name: user.name, email: user.email, course: app?.course || '', unlockAll: !!app?.testUnlockAll, createdAt: user.createdAt } : { exists: false };
+};
+
+router.get('/test-student', requireAuth, requireRole('admin'), async (req, res) => {
+  res.json(await testView(await User.findOne({ isTest: true })));
+});
+
+/* PUT /api/admin/test-student — { name, email, password } creates it, or changes its details */
+router.put('/test-student', requireAuth, requireRole('admin'), async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || '').trim() || 'Test Student';
+  const email = String(b.email || '').toLowerCase().trim();
+  const password = String(b.password || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email for the test account.' });
+  if (name.length > 80) return res.status(400).json({ error: 'That name is too long.' });
+  let user = await User.findOne({ isTest: true });
+  if (!user && password.length < 8) return res.status(400).json({ error: 'Choose a password of at least 8 characters.' });
+  if (password && password.length < 8) return res.status(400).json({ error: 'The new password must be at least 8 characters.' });
+  const clash = await User.findOne({ email, ...(user ? { _id: { $ne: user._id } } : {}) });
+  if (clash) return res.status(409).json({ error: 'Another account already uses that email.' });
+
+  if (!user) {
+    const first = await Course.findOne({ status: 'published' }).sort({ title: 1 }) || await Course.findOne().sort({ title: 1 });
+    const app = await Application.create({
+      fullName: name, email, course: first?.title || '', status: 'enrolled', source: 'manual',
+      isTest: true, testUnlockAll: true, approvedAt: new Date()
+    });
+    user = await User.create({ email, name, role: 'student', isTest: true, applicationId: app._id, passwordHash: await bcrypt.hash(password, 10) });
+    app.userId = user._id;
+    await app.save();
+  } else {
+    user.name = name; user.email = email;
+    if (password) user.passwordHash = await bcrypt.hash(password, 10);
+    user.status = 'active';
+    await user.save();
+    await Application.updateOne({ _id: user.applicationId }, { fullName: name, email });
+  }
+  forgetTestIds();
+  res.json(await testView(user));
+});
+
+/* DELETE /api/admin/test-student — removes the test account and everything it did */
+router.delete('/test-student', requireAuth, requireRole('admin'), async (req, res) => {
+  const user = await User.findOne({ isTest: true });
+  if (!user) return res.json({ exists: false });
+  const appId = user.applicationId;
+  const del = (name, filter) => require(`../models/${name}`).deleteMany(filter);
+  await Promise.all([
+    del('ExamAttempt', { userId: user._id }), del('QuizAttempt', { applicationId: appId }),
+    del('AssignmentSubmission', { $or: [{ userId: user._id }, { applicationId: appId }] }),
+    del('Attendance', { applicationId: appId }),
+    del('PracticeWork', { userId: user._id }), del('Review', { userId: user._id }),
+    Application.deleteOne({ _id: appId }), user.deleteOne()
+  ]);
+  forgetTestIds();
+  res.json({ exists: false });
 });
 
 module.exports = router;

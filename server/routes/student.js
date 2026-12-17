@@ -42,6 +42,9 @@ async function touchStreak(user) {
 
 const { computeModuleProgress, computeOverallGrade, examUnlock } = require('../utils/progress');
 
+/** The student's course. The school's test account can also open draft courses. */
+const courseQuery = app => (app.isTest ? { title: app.course } : { title: app.course, status: 'published' });
+
 
 /* GET /api/student/me — real profile + progress + updates the streak */
 router.get('/me', requireAuth, requireRole('student'), async (req, res) => {
@@ -53,7 +56,7 @@ router.get('/me', requireAuth, requireRole('student'), async (req, res) => {
 
   let progress = 0, totalModules = 0, completedModules = 0, overallGrade = 0, examScore = null, grade = null;
   if (app) {
-    const course = await Course.findOne({ title: app.course, status: 'published' });
+    const course = await Course.findOne(courseQuery(app));
     if (course) {
       const mod = await computeModuleProgress(course, app);
       progress = mod.progressPercent; totalModules = mod.totalModules; completedModules = mod.completedModules;
@@ -70,6 +73,7 @@ router.get('/me', requireAuth, requireRole('student'), async (req, res) => {
     state: app?.state || '', lga: app?.lga || '', gender: app?.gender || '', dob: app?.dob || '',
     nin: app?.nin || '', qualification: app?.qualification || '', currentStage: app?.currentStage || '',
     enrolledCoursesCount: app?.course ? 1 : 0,
+    isTest: !!user.isTest, testUnlockAll: !!(user.isTest && app?.testUnlockAll),
     progress, totalModules, completedModules, overallGrade, examScore, grade
   });
 });
@@ -90,7 +94,7 @@ router.get('/course', requireAuth, requireRole('student'), async (req, res) => {
   const app = user.applicationId;
   if (!app || !app.course) return res.json(null);
 
-  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const course = await Course.findOne(courseQuery(app));
   if (!course) return res.json(null);
 
   const { moduleStates } = await computeModuleProgress(course, app);
@@ -148,7 +152,7 @@ async function accessibleWordLesson(req, res) {
   const app = user && await Application.findById(user.applicationId);
   if (!app) { res.status(404).json({ error: 'No enrollment found.' }); return null; }
 
-  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const course = await Course.findOne(courseQuery(app));
   if (!course) { res.status(404).json({ error: 'Course not found.' }); return null; }
 
   const owningModule = course.modules.find(m => m.lessons.some(l => String(l._id) === req.params.lessonId));
@@ -201,7 +205,7 @@ router.post('/lessons/:lessonId/complete', requireAuth, requireRole('student'), 
   const app = await Application.findById(user.applicationId);
   if (!app) return res.status(404).json({ error: 'No enrollment found.' });
 
-  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const course = await Course.findOne(courseQuery(app));
   if (!course) return res.status(404).json({ error: 'Course not found.' });
 
   const owningModule = course.modules.find(m => m.lessons.some(l => String(l._id) === req.params.lessonId));
@@ -231,7 +235,7 @@ async function practiceLesson(req, res) {
   const user = await User.findById(req.user.uid);
   const app = user && await Application.findById(user.applicationId);
   if (!app) { res.status(404).json({ error: 'No enrollment found.' }); return null; }
-  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const course = await Course.findOne(courseQuery(app));
   const mod = course?.modules.find(m => m.lessons.some(l => String(l._id) === req.params.lessonId));
   const lesson = mod?.lessons.find(l => String(l._id) === req.params.lessonId);
   if (!course?.codingCourse || !lesson?.practice?.enabled) { res.status(404).json({ error: 'This lesson has no practice editor.' }); return null; }
@@ -266,6 +270,39 @@ router.delete('/practice/:lessonId', requireAuth, requireRole('student'), async 
   res.json({ reset: true });
 });
 
+/* ---------- The school's test account ---------- */
+
+async function testApp(req, res) {
+  const user = await User.findById(req.user.uid);
+  const app = user?.isTest && await Application.findById(user.applicationId);
+  if (!app) { res.status(403).json({ error: 'Only the school\'s test account can do this.' }); return null; }
+  return app;
+}
+
+/* GET /api/student/test/courses — every course, live or draft, to switch between */
+router.get('/test/courses', requireAuth, requireRole('student'), async (req, res) => {
+  const app = await testApp(req, res);
+  if (!app) return;
+  const courses = await Course.find().select('title status deliveryMode').sort({ title: 1 });
+  res.json({ current: app.course, unlockAll: app.testUnlockAll, courses: courses.map(c => ({ title: c.title, status: c.status, deliveryMode: c.deliveryMode })) });
+});
+
+/* PUT /api/student/test/course — { course?, unlockAll? } */
+router.put('/test/course', requireAuth, requireRole('student'), async (req, res) => {
+  const app = await testApp(req, res);
+  if (!app) return;
+  const b = req.body || {};
+  if (b.course !== undefined) {
+    const course = await Course.findOne({ title: String(b.course) }).select('title deliveryMode');
+    if (!course) return res.status(404).json({ error: 'Course not found.' });
+    app.course = course.title;
+    app.deliveryMode = course.deliveryMode === 'physical' ? 'physical' : 'online';
+  }
+  if (b.unlockAll !== undefined) app.testUnlockAll = !!b.unlockAll;
+  await app.save();
+  res.json({ course: app.course, unlockAll: app.testUnlockAll });
+});
+
 /* ---------- Module Quizzes ---------- */
 
 /** The student's enrollment, course and module for a quiz request, or sends the error. */
@@ -273,14 +310,14 @@ async function quizContext(req, res) {
   const user = await User.findById(req.user.uid);
   const app = user && await Application.findById(user.applicationId);
   if (!app) { res.status(404).json({ error: 'No enrollment found.' }); return null; }
-  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const course = await Course.findOne(courseQuery(app));
   if (!course) { res.status(404).json({ error: 'Course not found.' }); return null; }
   const mod = course.modules.id(req.params.moduleId);
   if (!mod || !mod.quiz?.enabled || !mod.quiz.questionPool?.length) { res.status(404).json({ error: 'No quiz for this module.' }); return null; }
   const { moduleStates } = await computeModuleProgress(course, app);
   const state = moduleStates.find(s => s.moduleId === String(mod._id));
   if (state.locked) { res.status(403).json({ error: 'This module is still locked.' }); return null; }
-  if (!state.allLessonsDone) { res.status(403).json({ error: 'Finish every lesson in this module before taking its quiz.' }); return null; }
+  if (!state.allLessonsDone && !(app.isTest && app.testUnlockAll)) { res.status(403).json({ error: 'Finish every lesson in this module before taking its quiz.' }); return null; }
   return { app, course, mod, state };
 }
 
@@ -461,7 +498,7 @@ async function studentCourseCtx(userId) {
   const user = await User.findById(userId).populate('applicationId');
   const app = user?.applicationId;
   if (!app || !app.course) return null;
-  const course = await Course.findOne({ title: app.course, status: 'published' });
+  const course = await Course.findOne(courseQuery(app));
   const prog = course ? await computeModuleProgress(course, app) : { moduleStates: [], totalModules: 0, completedModules: 0 };
   return { user, app, course, prog };
 }

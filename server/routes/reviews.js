@@ -48,7 +48,8 @@ router.put('/mine', ...writer, saveLimiter, async (req, res) => {
   if (comment.length < 10) return res.status(400).json({ error: 'Please write a little more (at least 10 characters).' });
   if (comment.length > 600) return res.status(400).json({ error: 'Comments can be up to 600 characters.' });
   if (req.user.role === 'student') {
-    const me = await User.findById(req.user.uid).select('applicationId');
+    const me = await User.findById(req.user.uid).select('applicationId isTest');
+    if (me?.isTest) return res.status(403).json({ error: 'The test account can\'t rate the school — reviews go on the public website.' });
     const app = me?.applicationId ? await Application.findById(me.applicationId).select('status') : null;
     if (!app || app.status !== 'enrolled') return res.status(403).json({ error: 'You can rate the school once you are enrolled.' });
   }

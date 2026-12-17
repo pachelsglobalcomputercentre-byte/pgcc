@@ -622,3 +622,15 @@ body.lr-open { overflow: hidden; }
 .cp-check input { margin-top: 3px; }
 .cp-fields [data-cpf="more"] { margin-top: 12px; }
 .cp-code-input { font: 13px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); white-space: pre; tab-size: 2; }
+
+/* The school's test student account: course switcher bar (student portal) */
+.test-bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; background: #fff8e6; border: 1px solid #f1d58a; color: #4a3b10; border-radius: 12px; padding: 10px 14px; margin-bottom: 18px; }
+.test-bar[hidden] { display: none; }
+.test-bar.busy { opacity: 0.6; pointer-events: none; }
+.test-bar-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; flex: 1 1 260px; }
+.test-bar-label i { color: #c98a00; font-size: 17px; }
+.test-bar-label span { color: #6b5a26; }
+.test-bar-field { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.test-bar-field select { min-width: 220px; max-width: 100%; padding: 6px 10px; height: auto; }
+.test-bar-check { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+@media (max-width: 600px) { .test-bar-field { flex: 1 1 100%; } .test-bar-field select { flex: 1; min-width: 0; } }

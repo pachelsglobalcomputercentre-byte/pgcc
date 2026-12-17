@@ -24,6 +24,7 @@ async function computeModuleProgress(course, app) {
   const weeksSinceEnroll = enrolledAt ? Math.floor((Date.now() - new Date(enrolledAt)) / (7 * 86400000)) + 1 : 999;
 
   let unlockedSoFar = true;
+  const openAll = !!(app.isTest && app.testUnlockAll); // the school's test account
   const moduleStates = course.modules.map(m => {
     const lessonIds = m.lessons.map(l => String(l._id));
     const allLessonsDone = lessonIds.length > 0 && lessonIds.every(id => completed.has(id));
@@ -35,7 +36,7 @@ async function computeModuleProgress(course, app) {
     const dripLocked = weeksSinceEnroll < (m.unlockWeek || 1);
     // A module the student has already finished never locks again (e.g. after
     // the admin moves an unfinished module above it).
-    const locked = !moduleComplete && (sequentialLocked || dripLocked);
+    const locked = !openAll && !moduleComplete && (sequentialLocked || dripLocked);
 
     if (!moduleComplete) unlockedSoFar = false;
     return {
@@ -48,7 +49,7 @@ async function computeModuleProgress(course, app) {
   const totalModules = course.modules.length;
   const completedModules = moduleStates.filter(m => m.complete).length;
   const progressPercent = totalModules > 0 ? Math.round((completedModules / totalModules) * 100) : 0;
-  return { moduleStates, totalModules, completedModules, progressPercent, weeksSinceEnroll };
+  return { moduleStates, totalModules, completedModules, progressPercent, weeksSinceEnroll, openAll };
 }
 
 /* Can the student take this exam yet?
@@ -57,6 +58,7 @@ async function computeModuleProgress(course, app) {
    - older exams with no module: once N modules are finished */
 function examUnlock(exam, course, prog) {
   const modules = course?.modules || [];
+  if (prog.openAll) return { locked: false, reason: '' }; // the school's test account
   if (exam.kind === 'final') {
     const left = prog.totalModules - prog.completedModules;
     return prog.totalModules > 0 && left === 0

@@ -102,7 +102,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
 
 /* GET /api/applications — admin only */
 router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
-  const applications = await Application.find().sort({ submittedAt: -1 });
+  const applications = await Application.find({ isTest: { $ne: true } }).sort({ submittedAt: -1 }); // never the school's test account
   res.json(applications);
 });
 

@@ -26,7 +26,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /* GET /api/site — { stats, school } */
 router.get('/', async (req, res) => {
   const [students, tutors, courses, positions, outcome, reviews, settings] = await Promise.all([
-    Application.countDocuments({ status: 'enrolled' }),
+    Application.countDocuments({ status: 'enrolled', isTest: { $ne: true } }),
     User.countDocuments({ role: 'instructor', status: { $ne: 'suspended' } }),
     Course.find({ status: 'published' }).select('modules.lessons._id'),
     Position.find({ status: 'open' }).select('deadline'),

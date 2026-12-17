@@ -360,6 +360,7 @@
           <button data-pane="paneBranding">Branding</button>
           <button data-pane="paneNotify">Notifications</button>
           <button data-pane="paneSecurity">Security</button>
+          <button data-pane="paneTest">Test Account</button>
         </div>
         <form id="settingsForm">
           <div class="panel settings-pane" id="paneGeneral">
@@ -393,6 +394,23 @@
           <div id="settingsMsg" class="pill pill-green" style="display:none;width:100%;box-sizing:border-box;padding:12px 16px;margin-bottom:16px;"></div>
           <button type="submit" class="btn btn-primary" id="saveSettingsBtn"><i class="bi bi-check2-circle"></i> Save Changes</button>
         </form>
+        <div class="panel settings-pane" id="paneTest" style="display:none;">
+          <h3 style="margin-top:0;">Test student account</h3>
+          <p class="hint" style="margin-bottom:14px;">One student login for checking courses the way students see them. It can switch to <b>any course</b> — live or still in draft — and is <b>never counted or listed as a student</b>: not in your numbers or student list, not in tutors' classes, exam results or marking, and not in the website's figures. It can't rate the school.</p>
+          <div id="testStudentState" class="pill pill-outline" style="display:block;padding:12px 16px;margin-bottom:16px;">Loading…</div>
+          <form id="testStudentForm" autocomplete="off">
+            <div class="form-row">
+              <div class="form-field"><label>Name shown in the portal</label><input class="form-control" id="testStudentName" maxlength="80" placeholder="Test Student"></div>
+              <div class="form-field"><label>Login email</label><input class="form-control" type="email" id="testStudentEmail" required placeholder="e.g. test@yourschool.com"></div>
+            </div>
+            <div class="form-field"><label id="testStudentPassLabel">Password (at least 8 characters)</label><input class="form-control" type="password" id="testStudentPass" autocomplete="new-password" minlength="8"></div>
+            <p id="testStudentErr" style="display:none;color:#b42318;font-size:13.5px;margin:0 0 12px;"></p>
+            <div class="flex gap-8" style="flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary" id="testStudentSave"><i class="bi bi-person-check"></i> <span>Create test account</span></button>
+              <button type="button" class="btn btn-outline" id="testStudentDelete" hidden><i class="bi bi-trash3"></i> Remove test account</button>
+            </div>
+          </form>
+        </div>
       </section>
 
       <!-- ============ REPORTS ============ -->

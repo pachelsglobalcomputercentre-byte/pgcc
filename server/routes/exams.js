@@ -5,6 +5,7 @@ const ExamAttempt = require('../models/ExamAttempt');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { assignedCourseTitles, canManageCourse, editorStamp } = require('../utils/staff');
 const { QUESTIONS_SHOWN, shownCount } = require('../utils/examQuestions');
+const { notByTest } = require('../utils/testAccounts');
 
 const router = express.Router();
 const staff = [requireAuth, requireRole(['admin', 'instructor'])];
@@ -70,7 +71,7 @@ router.get('/', staff, async (req, res) => {
   // Per course: module exams in module order, then the final exam.
   exams.sort((a, b) => a.course.localeCompare(b.course) || (a.kind === 'final') - (b.kind === 'final') || moduleIndex(a) - moduleIndex(b));
   const attemptCounts = await ExamAttempt.aggregate([
-    { $match: { examId: { $in: exams.map(e => e._id) }, submittedAt: { $ne: null } } },
+    { $match: { examId: { $in: exams.map(e => e._id) }, submittedAt: { $ne: null }, ...(await notByTest()) } },
     { $group: { _id: '$examId', n: { $sum: 1 }, avg: { $avg: '$score' } } }
   ]);
   const byId = Object.fromEntries(attemptCounts.map(a => [String(a._id), a]));
@@ -138,7 +139,7 @@ router.put('/:id', staff, async (req, res) => {
   if (!type) return;
   // Once students have written it, the questions and type stay as they were,
   // so every student's score is out of the same exam.
-  const written = await ExamAttempt.countDocuments({ examId: exam._id, submittedAt: { $ne: null } });
+  const written = await ExamAttempt.countDocuments({ examId: exam._id, submittedAt: { $ne: null }, ...(await notByTest()) });
   if (written && ((questions !== undefined && JSON.stringify(cleanQuestions(questions)) !== JSON.stringify(cleanQuestions(exam.questions.map(q => q.toObject())))) || type.kind !== (exam.kind || 'module') || type.moduleId !== (exam.moduleId || '') || (course && course !== exam.course))) {
     return res.status(409).json({ error: `${written} student${written === 1 ? ' has' : 's have'} already written this exam, so its questions, type and module can't change. You can still change the title and time.` });
   }
@@ -183,7 +184,7 @@ router.post('/:id/unpublish', requireAuth, requireRole('admin'), async (req, res
 router.delete('/:id', staff, async (req, res) => {
   const exam = await loadManageable(req, res);
   if (!exam) return;
-  const attempts = await ExamAttempt.countDocuments({ examId: exam._id, submittedAt: { $ne: null } });
+  const attempts = await ExamAttempt.countDocuments({ examId: exam._id, submittedAt: { $ne: null }, ...(await notByTest()) });
   if (req.user.role !== 'admin' && (exam.status !== 'draft' || attempts)) {
     return res.status(403).json({ error: 'Only an admin can delete an exam that is live or already taken by students.' });
   }
@@ -196,7 +197,7 @@ router.delete('/:id', staff, async (req, res) => {
 router.get('/:id/results', staff, async (req, res) => {
   const exam = await loadManageable(req, res);
   if (!exam) return;
-  const attempts = await ExamAttempt.find({ examId: exam._id, submittedAt: { $ne: null } })
+  const attempts = await ExamAttempt.find({ examId: exam._id, submittedAt: { $ne: null }, ...(await notByTest()) })
     .populate('userId', 'name email')
     .sort({ score: -1 });
   res.json(attempts.map(a => ({

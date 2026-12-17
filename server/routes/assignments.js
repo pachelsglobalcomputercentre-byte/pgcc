@@ -5,6 +5,7 @@ const Notification = require('../models/Notification');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { assignedCourseTitles, canManageCourse } = require('../utils/staff');
+const { notByTest } = require('../utils/testAccounts');
 
 const router = express.Router();
 const staff = [requireAuth, requireRole(['admin', 'instructor'])];
@@ -31,6 +32,7 @@ router.get('/', staff, async (req, res) => {
   const filter = req.user.role === 'admin' ? {} : { course: { $in: await assignedCourseTitles(req.user.uid) } };
   const assignments = await Assignment.find(filter).sort({ course: 1, dueDate: 1 });
   const counts = await AssignmentSubmission.aggregate([
+    { $match: await notByTest() }, // never the school's test account
     { $group: { _id: '$assignmentId', total: { $sum: 1 }, graded: { $sum: { $cond: [{ $eq: ['$status', 'graded'] }, 1, 0] } } } }
   ]);
   const countMap = {};
@@ -88,7 +90,7 @@ router.delete('/:id', staff, async (req, res) => {
 /* GET /api/assignments/:id/submissions — every student's submission, for grading */
 router.get('/:id/submissions', staff, async (req, res) => {
   if (!(await loadManageable(req, res))) return;
-  const subs = await AssignmentSubmission.find({ assignmentId: req.params.id })
+  const subs = await AssignmentSubmission.find({ assignmentId: req.params.id, ...(await notByTest()) })
     .populate('userId', 'name email')
     .sort({ submittedAt: -1 });
   res.json(subs.map(s => ({

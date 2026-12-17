@@ -34,6 +34,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     PGCC_UI.fillUser();
   }
 
+  /* ---------- The school's test account: switch course, open everything ---------- */
+  if (me?.isTest) {
+    const bar = document.querySelector('#testBar');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    try {
+      const t = await PGCC_AUTH.apiFetch('/student/test/courses');
+      bar.innerHTML = `
+        <div class="test-bar-label"><i class="bi bi-eye"></i> <b>Test account</b><span>Not counted as a student. Switch course to check any of them.</span></div>
+        <label class="test-bar-field">Course
+          <select id="testCourseSelect" class="form-control">${t.courses.map(c => `<option value="${esc(c.title)}"${c.title === t.current ? ' selected' : ''}>${esc(c.title)}${c.status === 'published' ? '' : ' (draft — not live yet)'}</option>`).join('')}</select>
+        </label>
+        <label class="test-bar-check"><input type="checkbox" id="testUnlockAll"${t.unlockAll ? ' checked' : ''}> Open all modules &amp; exams</label>`;
+      bar.hidden = false;
+      const save = async body => {
+        bar.classList.add('busy');
+        try { await PGCC_AUTH.apiFetch('/student/test/course', { method: 'PUT', body: JSON.stringify(body) }); location.reload(); }
+        catch (err) { bar.classList.remove('busy'); PGCC_UI.toast(err.message, 'bi-exclamation-triangle'); }
+      };
+      bar.querySelector('#testCourseSelect').addEventListener('change', e => save({ course: e.target.value }));
+      bar.querySelector('#testUnlockAll').addEventListener('change', e => save({ unlockAll: e.target.checked }));
+    } catch (err) { console.warn('Could not load the course list:', err.message); }
+  }
+
   /* ---------- Welcome banner ---------- */
   const displayName = me ? me.name : (PGCC_UI.user.name || 'Student');
   const progress = me ? me.progress : 0;

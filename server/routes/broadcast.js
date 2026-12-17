@@ -10,17 +10,17 @@ const router = express.Router();
 
 async function resolveRecipients(recipientType, category, userIds) {
   if (recipientType === 'individual') {
-    return User.find({ _id: { $in: userIds || [] }, role: 'student' });
+    return User.find({ _id: { $in: userIds || [] }, role: 'student', isTest: { $ne: true } });
   }
   if (recipientType === 'category') {
     const courses = await Course.find({ category }).select('title');
     const titles = courses.map(c => c.title);
     const apps = await Application.find({ course: { $in: titles } }).select('_id');
     const appIds = apps.map(a => a._id);
-    return User.find({ role: 'student', applicationId: { $in: appIds } });
+    return User.find({ role: 'student', isTest: { $ne: true }, applicationId: { $in: appIds } });
   }
   // 'all'
-  return User.find({ role: 'student' });
+  return User.find({ role: 'student', isTest: { $ne: true } });
 }
 
 /* GET /api/admin/broadcast/categories — distinct course categories with student counts */
@@ -32,7 +32,7 @@ router.get('/categories', requireAuth, requireRole('admin'), async (req, res) =>
   const results = [];
   for (const [category, titles] of Object.entries(byCategory)) {
     const apps = await Application.find({ course: { $in: titles } }).select('_id');
-    const count = await User.countDocuments({ role: 'student', applicationId: { $in: apps.map(a => a._id) } });
+    const count = await User.countDocuments({ role: 'student', isTest: { $ne: true }, applicationId: { $in: apps.map(a => a._id) } });
     results.push({ category, studentCount: count });
   }
   res.json(results);

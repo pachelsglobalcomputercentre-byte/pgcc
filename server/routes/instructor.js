@@ -10,6 +10,7 @@ const ExamAttempt = require('../models/ExamAttempt');
 const QuizAttempt = require('../models/QuizAttempt');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { assignedCourseTitles } = require('../utils/staff');
+const { notByTest } = require('../utils/testAccounts');
 const { computeModuleProgress, computeGradeBreakdown } = require('../utils/progress');
 const upload = require('../middleware/upload');
 
@@ -36,7 +37,7 @@ function dayRange(dateStr) {
 /** The tutor's students (approved or enrolled) in the given course titles. */
 async function studentsIn(titles) {
   if (!titles.length) return [];
-  const apps = await Application.find({ course: { $in: titles }, status: { $in: ['approved', 'enrolled'] }, userId: { $ne: null } });
+  const apps = await Application.find({ course: { $in: titles }, status: { $in: ['approved', 'enrolled'] }, userId: { $ne: null }, isTest: { $ne: true } });
   const users = await User.find({ _id: { $in: apps.map(a => a.userId) }, role: 'student' }).select('name email profileImage lastActiveDate createdAt');
   const userById = Object.fromEntries(users.map(u => [String(u._id), u]));
   return apps.filter(a => userById[String(a.userId)]).map(a => ({ app: a, user: userById[String(a.userId)] }));
@@ -119,7 +120,7 @@ router.get('/summary', async (req, res) => {
     Assignment.find({ course: { $in: titles } }).select('_id'),
     Exam.find({ course: { $in: titles } }).select('status')
   ]);
-  const toGrade = await AssignmentSubmission.countDocuments({ assignmentId: { $in: assignments.map(a => a._id) }, status: { $ne: 'graded' } });
+  const toGrade = await AssignmentSubmission.countDocuments({ assignmentId: { $in: assignments.map(a => a._id) }, status: { $ne: 'graded' }, ...(await notByTest()) });
   const metrics = await metricsFor(rows);
   const today = new Date(); const t = dayRange(`${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`);
   const todayRecords = await Attendance.find({ applicationId: { $in: rows.map(r => r.app._id) }, date: { $gte: t.start, $lt: t.end } });
@@ -251,9 +252,9 @@ router.get('/reports', async (req, res) => {
   const rows = await studentsIn(titles);
   const metrics = await metricsFor(rows);
   const assignments = await Assignment.find({ course: { $in: titles } }).select('course');
-  const subs = await AssignmentSubmission.find({ assignmentId: { $in: assignments.map(a => a._id) } }).select('assignmentId status');
+  const subs = await AssignmentSubmission.find({ assignmentId: { $in: assignments.map(a => a._id) }, ...(await notByTest()) }).select('assignmentId status');
   const exams = await Exam.find({ course: { $in: titles }, status: { $ne: 'draft' } }).select('course title');
-  const attempts = await ExamAttempt.find({ examId: { $in: exams.map(e => e._id) }, submittedAt: { $ne: null } }).select('examId score');
+  const attempts = await ExamAttempt.find({ examId: { $in: exams.map(e => e._id) }, submittedAt: { $ne: null }, ...(await notByTest()) }).select('examId score');
   const avg = list => (list.length ? Math.round(list.reduce((t, x) => t + x, 0) / list.length) : null);
 
   res.json(titles.map(title => {
@@ -286,7 +287,7 @@ router.get('/grading-queue', async (req, res) => {
   const assignments = await Assignment.find({ course: { $in: titles } });
   const byId = Object.fromEntries(assignments.map(a => [String(a._id), a]));
   const status = req.query.status === 'graded' ? 'graded' : { $ne: 'graded' };
-  const subs = await AssignmentSubmission.find({ assignmentId: { $in: assignments.map(a => a._id) }, status })
+  const subs = await AssignmentSubmission.find({ assignmentId: { $in: assignments.map(a => a._id) }, status, ...(await notByTest()) })
     .populate('userId', 'name email profileImage').sort({ submittedAt: req.query.status === 'graded' ? -1 : 1 }).limit(300);
   res.json(subs.map(s => {
     const a = byId[String(s.assignmentId)];

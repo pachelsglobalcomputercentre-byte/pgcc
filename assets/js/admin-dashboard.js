@@ -1327,6 +1327,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.settings-tabs button').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     document.querySelectorAll('.settings-pane').forEach(p => p.style.display = p.id === btn.dataset.pane ? 'block' : 'none');
+    // The test account card has its own buttons.
+    const isTest = btn.dataset.pane === 'paneTest';
+    document.querySelector('#saveSettingsBtn').style.display = isTest ? 'none' : '';
+    document.querySelector('#settingsMsg').style.display = 'none';
   }));
 
   async function loadSettings() {
@@ -1392,6 +1396,57 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = false; btn.innerHTML = original;
   });
   loadSettings();
+
+  /* ---------- Test student account (Settings → Test Account) ---------- */
+  const testEls = id => document.querySelector('#testStudent' + id);
+  function showTestStudent(t) {
+    const state = testEls('State');
+    if (!state) return;
+    if (t.exists) {
+      state.className = 'pill pill-green';
+      state.innerHTML = `<i class="bi bi-check-circle"></i> Test account ready — log in on the student login page as <b>${escHtml(t.email)}</b>. Currently viewing: <b>${escHtml(t.course || 'no course yet')}</b> (it can switch course from its dashboard).`;
+      testEls('Name').value = t.name || '';
+      testEls('Email').value = t.email || '';
+      testEls('PassLabel').textContent = 'New password (leave blank to keep the current one)';
+      testEls('Pass').required = false;
+      testEls('Save').querySelector('span').textContent = 'Save changes';
+      testEls('Delete').hidden = false;
+    } else {
+      state.className = 'pill pill-outline';
+      state.textContent = 'No test account yet. Fill in the form to make one — you choose the password.';
+      testEls('PassLabel').textContent = 'Password (at least 8 characters)';
+      testEls('Pass').required = true;
+      testEls('Save').querySelector('span').textContent = 'Create test account';
+      testEls('Delete').hidden = true;
+    }
+    testEls('Pass').value = '';
+  }
+  async function loadTestStudent() {
+    try { showTestStudent(await PGCC_AUTH.apiFetch('/admin/test-student')); }
+    catch (err) { const s = testEls('State'); if (s) s.textContent = 'Could not load the test account: ' + err.message; }
+  }
+  testEls('Form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = testEls('Err'), btn = testEls('Save');
+    err.style.display = 'none';
+    btn.disabled = true;
+    try {
+      const t = await PGCC_AUTH.apiFetch('/admin/test-student', {
+        method: 'PUT',
+        body: JSON.stringify({ name: testEls('Name').value.trim(), email: testEls('Email').value.trim(), password: testEls('Pass').value })
+      });
+      showTestStudent(t);
+      PGCC_UI.toast('Test account saved', 'bi-check-circle');
+    } catch (ex) {
+      err.textContent = ex.message; err.style.display = 'block';
+    } finally { btn.disabled = false; }
+  });
+  testEls('Delete')?.addEventListener('click', async () => {
+    if (!confirm('Remove the test account?\n\nIts login stops working, and everything it did (exam attempts, quiz attempts, assignment submissions, practice code) is deleted. This cannot be undone.')) return;
+    try { showTestStudent(await PGCC_AUTH.apiFetch('/admin/test-student', { method: 'DELETE' })); PGCC_UI.toast('Test account removed', 'bi-trash3'); }
+    catch (ex) { PGCC_UI.toast(ex.message, 'bi-exclamation-triangle'); }
+  });
+  loadTestStudent();
 
   /* =========================================================
      REPORTS + ANALYTICS — both driven by real computed data.
