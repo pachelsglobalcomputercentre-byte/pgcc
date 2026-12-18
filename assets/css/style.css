@@ -520,6 +520,8 @@ textarea.form-control { resize: vertical; min-height: 120px; }
 .input-icon .form-control { padding-left: 42px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 @media (max-width: 600px) { .form-row { grid-template-columns: 1fr; } }
+.form-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 600px) { .form-row.cols-3 { grid-template-columns: 1fr; } }
 .checkline { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; color: var(--ink-soft); }
 .checkline input { margin-top: 3px; }
 

@@ -244,7 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Your application could not be submitted.');
       document.querySelector('#careersSuccessText').innerHTML =
-        `Thank you, <b>${esc(form.fullName.value.trim())}</b>. Your application for <b>${esc(p.title)}</b> and your documents have been received. A confirmation has been sent to <b>${esc(form.email.value.trim())}</b>, and we will contact you if you are shortlisted.`;
+        `Thank you, <b>${esc(form.firstName.value.trim())}</b>. Your application for <b>${esc(p.title)}</b> and your documents have been received. A confirmation has been sent to <b>${esc(form.email.value.trim())}</b>, and we will contact you if you are shortlisted.`;
       form.reset();
       Object.keys(rules).forEach(id => { document.getElementById(id + 'Hint').textContent = ''; });
       form.style.display = 'none';

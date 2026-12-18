@@ -254,7 +254,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch(`${API_BASE_URL}/admin/students/manual`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Registration failed.');
-      PGCC_UI.toast(`${fd.get('fullName')} registered successfully`, 'bi-person-check');
+      PGCC_UI.toast(`${[fd.get('firstName'), fd.get('middleName'), fd.get('surname')].map(s => String(s || '').trim()).filter(Boolean).join(' ')} registered successfully`, 'bi-person-check');
       e.target.closest('.d-modal-overlay').classList.remove('open');
       e.target.reset();
       updateManualBalance();
@@ -515,6 +515,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div><h3 style="margin-bottom:2px;">${app.fullName}</h3><span class="muted" style="font-size:13px;">${app.course}</span></div>
         </div>
         <div class="grid grid-2" style="gap:14px;margin-bottom:20px;">
+          ${app.surname ? detailRow('First Name', escHtml(app.firstName)) + detailRow('Middle Name', escHtml(app.middleName || '—')) + detailRow('Surname', escHtml(app.surname)) : ''}
           ${detailRow('Training Mode', app.deliveryMode === 'physical' ? 'Physical Training' : 'Online Training')}
           ${detailRow('Gender', app.gender)}${detailRow('Date of Birth', app.dob)}
           ${detailRow('Nationality', app.nationality)}${detailRow('State of Origin', app.state)}
@@ -538,12 +539,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const body = document.querySelector('#editApplicationBody');
     const app = liveApplications.find(x => x._id === id);
 
-    const editField = (label, key, value) => `<div class="form-field"><label>${label}</label><input class="form-control" id="edit_${key}" value="${value || ''}"></div>`;
+    const editField = (label, key, value) => `<div class="form-field"><label>${label}</label><input class="form-control" id="edit_${key}" value="${escHtml(value ?? '')}"></div>`;
+    // Older applications only have one full name: first word, middle words, last word.
+    const words = String(app.fullName || '').trim().split(/\s+/).filter(Boolean);
+    const hasParts = !!(app.firstName || app.surname);
+    const nm = {
+      first: hasParts ? app.firstName : words[0] || '',
+      middle: hasParts ? app.middleName : words.slice(1, -1).join(' '),
+      surname: hasParts ? app.surname : (words.length > 1 ? words[words.length - 1] : '')
+    };
 
     body.innerHTML = `
       ${app.passportPhotoUrl ? `<div class="text-center" style="margin-bottom:16px;"><img src="${resolveUploadUrl(app.passportPhotoUrl)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}';" style="width:64px;height:64px;border-radius:14px;object-fit:cover;border:2px solid var(--line);" alt=""></div>` : ''}
-      <div class="form-row">${editField('Full Name', 'fullName', app.fullName)}${editField('Email', 'email', app.email)}</div>
-      <div class="form-row">${editField('Phone', 'phone', app.phone)}${editField('Course', 'course', app.course)}</div>
+      <div class="form-row cols-3">${editField('First Name *', 'firstName', nm.first)}${editField('Middle Name', 'middleName', nm.middle)}${editField('Surname *', 'surname', nm.surname)}</div>
+      <div class="form-row">${editField('Email', 'email', app.email)}${editField('Phone', 'phone', app.phone)}</div>
+      <div class="form-row">${editField('Course', 'course', app.course)}</div>
       <div class="form-row">
         <div class="form-field"><label>Training Mode</label>
           <select class="form-control" id="edit_deliveryMode">
@@ -562,7 +572,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="btn btn-primary btn-block" id="saveEditBtn"><i class="bi bi-check2-circle"></i> Save Changes</button>`;
 
     document.querySelector('#saveEditBtn').addEventListener('click', async () => {
-      const fields = ['fullName', 'email', 'phone', 'course', 'deliveryMode', 'gender', 'nationality', 'state', 'lga', 'nin', 'qualification', 'address', 'courseCost', 'currentStage'];
+      const fields = ['firstName', 'middleName', 'surname', 'email', 'phone', 'course', 'deliveryMode', 'gender', 'nationality', 'state', 'lga', 'nin', 'qualification', 'address', 'courseCost', 'currentStage'];
       const payload = {};
       fields.forEach(f => payload[f] = document.querySelector(`#edit_${f}`).value);
 
@@ -2453,6 +2463,7 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
       <p class="eyebrow">PERSONAL INFORMATION</p>
       <div class="grid grid-2" style="gap:14px;margin-bottom:18px;">
+        ${a.surname ? d('First Name', a.firstName) + d('Middle Name', a.middleName || '—') + d('Surname', a.surname) : ''}
         ${d('Email', a.email)}${d('Phone', a.phone)}${d('Gender', a.gender)}${d('Date of Birth', a.dob)}
         ${d('State of Origin', a.stateOfOrigin)}${d('Address', a.address)}
       </div>

@@ -9,6 +9,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { generatePasskey } = require('../utils/passkey');
 const { sendApprovalEmail, sendApplicationReceivedEmail, sendCredentialsEmail } = require('../utils/mailer');
 const upload = require('../middleware/upload');
+const { nameFrom } = require('../utils/names');
 
 const router = express.Router();
 
@@ -30,7 +31,8 @@ const applyLimiter = rateLimit({
 router.post('/', applyLimiter, upload.single('passportPhoto'), async (req, res) => {
   const b = req.body || {};
   const problems = [];
-  if (!b.fullName) problems.push('Full name is required.');
+  const name = nameFrom(b);
+  if (name.error) problems.push(name.error);
   if (!b.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) problems.push('A valid email is required.');
   if (!b.nin || !/^\d{11}$/.test(b.nin)) problems.push('NIN must be exactly 11 digits.');
   if (!b.course) problems.push('Please select a course.');
@@ -51,7 +53,7 @@ router.post('/', applyLimiter, upload.single('passportPhoto'), async (req, res) 
     const courseCost = course ? parseInt(String(course.price).replace(/[^\d]/g, ''), 10) || 0 : 0;
 
     const application = await Application.create({
-      fullName: b.fullName, dob: b.dob, gender: b.gender, nationality: b.nationality,
+      ...name, dob: b.dob, gender: b.gender, nationality: b.nationality,
       state: b.state, lga: b.lga, address: b.address, phone: b.phone, email: b.email,
       nin: b.nin, deliveryMode: requestedMode,
       passportPhotoName: req.file ? req.file.originalname : (b.passportPhotoName || ''),
@@ -90,9 +92,12 @@ router.get('/:id/public', async (req, res) => {
 
 /* PUT /api/applications/:id — admin edits applicant details, before or after approval */
 router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
-  const editableFields = ['fullName', 'dob', 'gender', 'nationality', 'state', 'lga', 'address', 'phone', 'email', 'nin', 'course', 'deliveryMode', 'qualification', 'goal', 'courseCost', 'currentStage'];
+  const editableFields = ['dob', 'gender', 'nationality', 'state', 'lga', 'address', 'phone', 'email', 'nin', 'course', 'deliveryMode', 'qualification', 'goal', 'courseCost', 'currentStage'];
   const update = {};
   editableFields.forEach(f => { if (req.body[f] !== undefined) update[f] = req.body[f]; });
+  const name = nameFrom(req.body || {}, { required: false });
+  if (name.error) return res.status(400).json({ error: name.error });
+  Object.assign(update, name);
   if (update.deliveryMode !== undefined) update.deliveryMode = update.deliveryMode === 'physical' ? 'physical' : 'online';
 
   const application = await Application.findByIdAndUpdate(req.params.id, update, { new: true });

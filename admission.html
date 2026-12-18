@@ -94,20 +94,22 @@
           <h3 style="margin-bottom:6px;">Start Your Application</h3>
           <p class="muted" style="margin-bottom:26px;">Fields marked * are required.</p>
           <form id="admissionForm" novalidate>
-            <div class="form-row">
-              <div class="form-field"><label>Full Name *</label><input type="text" name="fullName" class="form-control" placeholder="e.g. Osaze Igbinedion" required></div>
-              <div class="form-field"><label>Date of Birth *</label><input type="date" name="dob" class="form-control" required></div>
+            <div class="form-row cols-3">
+              <div class="form-field"><label>First Name *</label><input type="text" name="firstName" class="form-control" placeholder="e.g. Osaze" maxlength="60" autocomplete="given-name" required></div>
+              <div class="form-field"><label>Middle Name</label><input type="text" name="middleName" class="form-control" placeholder="Optional" maxlength="60" autocomplete="additional-name"></div>
+              <div class="form-field"><label>Surname *</label><input type="text" name="surname" class="form-control" placeholder="e.g. Igbinedion" maxlength="60" autocomplete="family-name" required></div>
             </div>
             <div class="form-row">
+              <div class="form-field"><label>Date of Birth *</label><input type="date" name="dob" class="form-control" required></div>
               <div class="form-field"><label>Gender *</label>
                 <select class="form-control" name="gender" required>
                   <option value="">Select gender</option>
                   <option>Female</option><option>Male</option><option>Prefer not to say</option>
                 </select>
               </div>
-              <div class="form-field"><label>Nationality *</label>
-                <select class="form-control" id="nationalitySelect" name="nationality" required></select>
-              </div>
+            </div>
+            <div class="form-field"><label>Nationality *</label>
+              <select class="form-control" id="nationalitySelect" name="nationality" required></select>
             </div>
             <div class="form-field" id="nationalityOtherWrap" style="display:none;">
               <label>Please specify nationality *</label><input type="text" class="form-control" id="nationalityOther">

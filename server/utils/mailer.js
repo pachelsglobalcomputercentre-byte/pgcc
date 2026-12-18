@@ -142,7 +142,7 @@ async function sendJobApplicationNotification(a) {
     <p style="font-size:16px;margin:0 0 12px;">Position: <b>${esc(a.positionTitle)}</b></p>
     ${/^https?:/.test(files[0].url) ? `<p><img src="${esc(files[0].url)}" alt="Passport" style="width:120px;height:140px;object-fit:cover;border-radius:6px;border:1px solid #ddd;"></p>` : ''}
     <table style="border-collapse:collapse;font-size:14px;">
-      ${row('Full name', a.fullName)}${row('Email', a.email)}${row('Phone', a.phone)}
+      ${a.surname ? row('First name', a.firstName) + row('Middle name', a.middleName) + row('Surname', a.surname) : row('Full name', a.fullName)}${row('Email', a.email)}${row('Phone', a.phone)}
       ${row('Gender', a.gender)}${row('Date of birth', a.dob)}${row('State of origin', a.stateOfOrigin)}${row('Address', a.address)}
       ${isIt
         ? row('Institution', a.institution) + row('Course of study', a.courseOfStudy) + row('Level', a.level) + row('IT duration', a.itDuration) + row('Preferred start', a.startDate)

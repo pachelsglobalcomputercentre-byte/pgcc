@@ -5,6 +5,7 @@ const JobApplication = require('../models/JobApplication');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { sendJobApplicationNotification, sendJobApplicationReceived } = require('../utils/mailer');
+const { nameFrom } = require('../utils/names');
 
 const router = express.Router();
 const admin = [requireAuth, requireRole('admin')];
@@ -79,7 +80,10 @@ async function precheck(req, res, next) {
   const position = b.positionId && /^[a-f0-9]{24}$/i.test(b.positionId) ? await Position.findById(b.positionId) : null;
   if (!isAccepting(position)) return res.status(400).json({ error: 'This position is no longer accepting applications.' });
 
-  const required = { fullName: 'full name', email: 'email address', phone: 'phone number', gender: 'gender', dob: 'date of birth', stateOfOrigin: 'state of origin', address: 'address' };
+  const name = nameFrom(b);
+  if (name.error) return res.status(400).json({ error: name.error });
+  req.applicantName = name;
+  const required = { email: 'email address', phone: 'phone number', gender: 'gender', dob: 'date of birth', stateOfOrigin: 'state of origin', address: 'address' };
   if (position.type === 'it') Object.assign(required, { institution: 'institution', courseOfStudy: 'course of study', level: 'level', itDuration: 'IT duration' });
   else Object.assign(required, { qualification: 'highest qualification' });
   for (const [k, label] of Object.entries(required)) {
@@ -121,7 +125,7 @@ router.post('/apply', attemptLimiter, applyLimiter, parseFiles, precheck, storeF
     positionId: p._id,
     positionTitle: p.title,
     applicantType: p.type,
-    fullName: pick('fullName'),
+    ...req.applicantName,
     email: pick('email').toLowerCase(),
     phone: pick('phone'),
     gender: pick('gender'),

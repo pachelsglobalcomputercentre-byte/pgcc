@@ -9,6 +9,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { generatePasskey } = require('../utils/passkey');
 const upload = require('../middleware/upload');
 const { NOT_TEST, forgetTestIds } = require('../utils/testAccounts');
+const { nameFrom } = require('../utils/names');
 
 const router = express.Router();
 
@@ -155,8 +156,10 @@ router.put('/settings', requireAuth, requireRole('admin'), upload.single('logo')
    with full parity to the online application form plus financial tracking. */
 router.post('/students/manual', requireAuth, requireRole('admin'), upload.single('passportPhoto'), async (req, res) => {
   const b = req.body;
-  if (!b.fullName || !b.email || !b.course) {
-    return res.status(400).json({ error: 'Full name, email, and course are required.' });
+  const name = nameFrom(b);
+  if (name.error) return res.status(400).json({ error: name.error });
+  if (!b.email || !b.course) {
+    return res.status(400).json({ error: 'Email and course are required.' });
   }
 
   const existing = await User.findOne({ email: b.email.toLowerCase().trim() });
@@ -170,7 +173,7 @@ router.post('/students/manual', requireAuth, requireRole('admin'), upload.single
   const amountPaid = Number(b.amountPaid) || 0;
 
   const application = await Application.create({
-    fullName: b.fullName, email: b.email, phone: b.phone, dob: b.dob, gender: b.gender,
+    ...name, email: b.email, phone: b.phone, dob: b.dob, gender: b.gender,
     nationality: b.nationality, state: b.state, lga: b.lga, address: b.address, nin: b.nin,
     qualification: b.qualification, goal: b.goal, course: b.course,
     deliveryMode: b.deliveryMode === 'physical' ? 'physical' : 'online',
@@ -184,14 +187,14 @@ router.post('/students/manual', requireAuth, requireRole('admin'), upload.single
 
   const user = await User.create({
     email: b.email.toLowerCase().trim(), passwordHash, role: 'student',
-    name: b.fullName, applicationId: application._id
+    name: name.fullName, applicationId: application._id
   });
   application.userId = user._id;
   await application.save();
 
   if (amountPaid > 0) {
     await Payment.create({
-      studentName: b.fullName, studentEmail: b.email, course: b.course,
+      studentName: name.fullName, studentEmail: b.email, course: b.course,
       amount: amountPaid, method: 'cash',
       applicationId: application._id, recordedByAdminName: req.user.name
     });

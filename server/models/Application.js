@@ -2,6 +2,10 @@ const mongoose = require('mongoose');
 
 const applicationSchema = new mongoose.Schema({
   fullName: { type: String, required: true },
+  // The name as typed in its three boxes (fullName above is them joined).
+  firstName: String,
+  middleName: String,
+  surname: String,
   dob: String,
   gender: String,
   nationality: String,

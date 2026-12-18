@@ -214,20 +214,22 @@
           </div>
 
           <p class="eyebrow" style="margin:28px 0 14px;">PERSONAL INFORMATION</p>
-          <div class="form-row">
-            <div class="form-field"><label for="cName">Full Name *</label><input id="cName" name="fullName" class="form-control" required maxlength="120" autocomplete="name"></div>
-            <div class="form-field"><label for="cEmail">Email Address *</label><input id="cEmail" name="email" type="email" class="form-control" required maxlength="200" autocomplete="email"></div>
+          <div class="form-row cols-3">
+            <div class="form-field"><label for="cFirstName">First Name *</label><input id="cFirstName" name="firstName" class="form-control" required maxlength="60" autocomplete="given-name"></div>
+            <div class="form-field"><label for="cMiddleName">Middle Name</label><input id="cMiddleName" name="middleName" class="form-control" placeholder="Optional" maxlength="60" autocomplete="additional-name"></div>
+            <div class="form-field"><label for="cSurname">Surname *</label><input id="cSurname" name="surname" class="form-control" required maxlength="60" autocomplete="family-name"></div>
           </div>
           <div class="form-row">
+            <div class="form-field"><label for="cEmail">Email Address *</label><input id="cEmail" name="email" type="email" class="form-control" required maxlength="200" autocomplete="email"></div>
             <div class="form-field"><label for="cPhone">Phone Number *</label><input id="cPhone" name="phone" type="tel" class="form-control" required maxlength="40" autocomplete="tel" placeholder="080X XXX XXXX"></div>
+          </div>
+          <div class="form-row">
             <div class="form-field"><label for="cGender">Gender *</label>
               <select id="cGender" name="gender" class="form-control" required><option value="">Select gender</option><option>Female</option><option>Male</option></select>
             </div>
-          </div>
-          <div class="form-row">
             <div class="form-field"><label for="cDob">Date of Birth *</label><input id="cDob" name="dob" type="date" class="form-control" required></div>
-            <div class="form-field"><label for="cState">State of Origin *</label><select id="cState" name="stateOfOrigin" class="form-control" required></select></div>
           </div>
+          <div class="form-field"><label for="cState">State of Origin *</label><select id="cState" name="stateOfOrigin" class="form-control" required></select></div>
           <div class="form-field"><label for="cAddress">Residential Address *</label><textarea id="cAddress" name="address" class="form-control" required maxlength="500" style="min-height:80px;" placeholder="Street, city, state"></textarea></div>
 
           <div id="cJobFields">

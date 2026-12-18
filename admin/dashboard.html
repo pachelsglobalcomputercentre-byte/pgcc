@@ -661,7 +661,11 @@ Correct Answer: A</pre>
     <p class="hint" id="enrollmentTypeHint" style="margin-bottom:16px;">A fresh cash enrollment — records a payment and creates full login credentials.</p>
     <form id="addStudentForm">
       <p class="eyebrow">PERSONAL DETAILS</p>
-      <div class="form-field"><label>Full Name *</label><input class="form-control" name="fullName" required></div>
+      <div class="form-row cols-3">
+        <div class="form-field"><label>First Name *</label><input class="form-control" name="firstName" maxlength="60" required></div>
+        <div class="form-field"><label>Middle Name</label><input class="form-control" name="middleName" placeholder="Optional" maxlength="60"></div>
+        <div class="form-field"><label>Surname *</label><input class="form-control" name="surname" maxlength="60" required></div>
+      </div>
       <div class="form-row">
         <div class="form-field"><label>Date of Birth</label><input type="date" class="form-control" name="dob"></div>
         <div class="form-field"><label>Gender</label>

@@ -163,8 +163,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Submitting…';
 
     const fd = new FormData(form);
+    const nameOf = k => String(fd.get(k) || '').replace(/\s+/g, ' ').trim();
     const applicationData = {
-      fullName: fd.get('fullName'),
+      firstName: nameOf('firstName'),
+      middleName: nameOf('middleName'),
+      surname: nameOf('surname'),
+      fullName: [nameOf('firstName'), nameOf('middleName'), nameOf('surname')].filter(Boolean).join(' '),
       dob: fd.get('dob'),
       gender: fd.get('gender'),
       nationality: fd.get('nationality') === 'Other' ? natOtherInput.value : fd.get('nationality'),

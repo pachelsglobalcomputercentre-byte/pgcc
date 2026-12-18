@@ -8,6 +8,10 @@ const jobApplicationSchema = new mongoose.Schema({
 
   // Personal information
   fullName: { type: String, required: true },
+  // The name as typed in its three boxes (fullName above is them joined).
+  firstName: String,
+  middleName: String,
+  surname: String,
   email: { type: String, required: true },
   phone: { type: String, required: true },
   gender: String,
